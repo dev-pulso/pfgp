@@ -1,6 +1,8 @@
 const decimal = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 1 });
 const money = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
-const preciseMoney = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
+const preciseMoney = new Intl.NumberFormat("es-CO", {
+  maximumFractionDigits: 2,
+});
 export const amount = (n: number | null | undefined) =>
   n == null ? "No disponible" : `$ ${money.format(n)}`;
 export const residualAmount = (n: number | null | undefined) =>
@@ -34,7 +36,7 @@ export const receivedAtBogota = (timestamp: string | null | undefined) => {
     dateStyle: "medium",
     timeStyle: "medium",
     timeZone: "America/Bogota",
-  }).format(received)} (Bogotá, UTC−5)`;
+  }).format(received)} `;
 };
 export function currentRange(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {

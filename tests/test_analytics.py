@@ -575,6 +575,67 @@ def test_revision_covers_selected_bed_but_not_other_contract():
     assert response.json()["detail"]["code"] == "STALE_REPORT"
 
 
+def test_bed_row_order_does_not_invalidate_detail_or_simulation():
+    data = financial_source()
+    bed = data["acostado"][0]
+    bed["iteracciones"].append({"consecutivoIngreso": 90000002, "totalFacturado": 25})
+    bed["totalFacturado"] = 75
+    install_source(data)
+    client = TestClient(app)
+    params = drilldown_params(client)
+    bed["iteracciones"].reverse()
+    reordered = deepcopy(bed)
+
+    detail = client.get("/api/v1/pfgp-analytics/episodio/1", params=params)
+    assert detail.status_code == 200
+    assert detail.json()["episodio"]["sumaServiciosDetalle"] == 220
+    simulation = client.post(SIMULATION_URL, json=params)
+    assert simulation.status_code == 200
+    refreshed = client.get(URL).json()
+    assert refreshed["metadata"]["revision"] == params["revision"]
+    assert refreshed["exposicion"]["totalAcostado"] == 75
+    assert bed == reordered
+
+
+@pytest.mark.parametrize("change", ["amount", "admission", "duplicate"])
+def test_bed_row_changes_still_invalidate_detail_and_simulation(change):
+    data = financial_source()
+    install_source(data)
+    client = TestClient(app)
+    params = drilldown_params(client)
+    rows = data["acostado"][0]["iteracciones"]
+    if change == "amount":
+        rows[0]["totalFacturado"] += 1
+    elif change == "admission":
+        rows[0]["consecutivoIngreso"] += 1
+    else:
+        rows.append(deepcopy(rows[0]))
+
+    for response in (
+        client.get("/api/v1/pfgp-analytics/episodio/1", params=params),
+        client.post(SIMULATION_URL, json=params),
+    ):
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "STALE_REPORT"
+
+
+def test_billed_episode_order_still_invalidates_aliases_when_amounts_tie():
+    data = source()
+    episodes = data["facturado"][0]["agrupadores"][0]["iteracciones"]
+    second = deepcopy(episodes[0])
+    second["consecutivoIngreso"] += 1
+    second["servicios"][0]["nombre"] = "Otro servicio"
+    episodes.append(second)
+    install_source(data)
+    client = TestClient(app)
+    params = drilldown_params(client)
+    episodes.reverse()
+
+    response = client.get("/api/v1/pfgp-analytics/episodio/1", params=params)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "STALE_REPORT"
+
+
 @pytest.mark.parametrize("start,end,days,calendar_days", [
     ("2026-10-01", "2026-10-30", 30, 31),
     ("2026-10-01", "2026-10-31", 31, 31),

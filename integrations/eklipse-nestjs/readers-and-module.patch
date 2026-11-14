@@ -1,20 +1,23 @@
 --- a/8004/sln/apps/estadistico-pfgp/src/estadistico-pfgp.module.ts
 +++ b/8004/sln/apps/estadistico-pfgp/src/estadistico-pfgp.module.ts
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,8 @@
  import { Module } from '@nestjs/common';
 +import { ContratosPfgpService } from './infrastructure/services/contratos-pfgp.service';
 +import { ContratosPfgpController } from './presentation/controllers/contratos-pfgp.controller';
++import { AcostadoCargosService } from './infrastructure/services/acostado-cargos.service';
++import { AcostadoCargosController } from './presentation/controllers/acostado-cargos.controller';
  import {
    AcostadoController,
    CentralizadoController,
-@@ -10,8 +12,9 @@
+@@ -10,8 +14,10 @@
  import { FetchConsolidadoImpl } from './infrastructure/services/consolidado';
  
  @Module({
 -  providers: [FetchFacturadoImpl, FetchAcostadoImpl, FetchConsolidadoImpl],
-+  providers: [FetchFacturadoImpl, FetchAcostadoImpl, FetchConsolidadoImpl, ContratosPfgpService],
++  providers: [FetchFacturadoImpl, FetchAcostadoImpl, FetchConsolidadoImpl, ContratosPfgpService, AcostadoCargosService],
    controllers: [
 +    ContratosPfgpController,
++    AcostadoCargosController,
      FacturadoController,
      AcostadoController,
      CentralizadoController,

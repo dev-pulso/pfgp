@@ -2426,21 +2426,21 @@ details:not([open]) > :not(summary) {
   .financial-facts dd { max-width: 48%; }
 }
 
-.query-provenance {
+.query-provenance, .acostado-provenance {
   margin: 0 0 18px;
   padding: 16px 18px;
   border: 1px solid var(--border);
   border-radius: 11px;
   background: var(--surface);
 }
-.query-provenance dl {
+.query-provenance dl, .acostado-provenance dl {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) auto;
   gap: 12px 24px;
   margin: 0;
 }
-.query-provenance dd { font-size: 13px; line-height: 1.7; margin-top: 4px; letter-spacing: 0; }
-.query-provenance p { color: var(--muted); font-size: 11px; line-height: 1.7; margin: 10px 0 0; }
+.query-provenance dd, .acostado-provenance dd { font-size: 13px; line-height: 1.7; margin-top: 4px; letter-spacing: 0; }
+.query-provenance p, .acostado-provenance p { color: var(--muted); font-size: 11px; line-height: 1.7; margin: 10px 0 0; }
 .level-reconciliation { padding: 22px; margin-bottom: 16px; min-width: 0; }
 .level-reconciliation-heading { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px 24px; align-items: start; margin-bottom: 20px; }
 .level-reconciliation .eyebrow { display: block; margin-bottom: 10px; }
@@ -2454,14 +2454,35 @@ details:not([open]) > :not(summary) {
 .level-reconciliation-counts { margin: 16px 0; }
 .level-reconciliation-method { margin-top: 12px; }
 @media (max-width: 740px) {
-  .query-provenance { padding: 15px; }
-  .query-provenance dl, .level-reconciliation-heading { grid-template-columns: minmax(0, 1fr); }
-  .query-provenance dd { font-size: 12px; }
+  .query-provenance, .acostado-provenance { padding: 15px; }
+  .query-provenance dl, .acostado-provenance dl, .level-reconciliation-heading { grid-template-columns: minmax(0, 1fr); }
+  .query-provenance dd, .acostado-provenance dd { font-size: 12px; }
   .level-reconciliation { padding: 18px; }
   .level-reconciliation-heading { gap: 16px; }
 }
 
 .contract-registration { max-width: 1180px; margin: 0 auto; }
+.acostado-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.acostado-kpis article { padding: 22px; min-width: 0; }
+.acostado-kpis h3 { font-size: 13px; color: var(--muted); margin: 0 0 14px; font-weight: 500; }
+.acostado-kpis strong { font-size: 25px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.acostado-kpis p, .acostado-note { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.acostado-note { margin: 16px 0 20px; }
+.acostado-panel .chart-card { margin-bottom: 20px; }
+.acostado-detail { padding: 22px; min-width: 0; }
+.acostado-detail > h3 { margin: 0 0 16px; font-size: 16px; }
+.acostado-filters { display: flex; flex-wrap: wrap; gap: 14px; }
+.acostado-filters label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.acostado-filters select { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); padding: 10px; font: inherit; min-height: 40px; max-width: 100%; }
+.acostado-table { min-width: 950px; }
+.acostado-table td:nth-child(3) { min-width: 230px; max-width: 400px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 740px) {
+  .acostado-kpis { grid-template-columns: minmax(0, 1fr); }
+  .acostado-panel .section-heading { flex-wrap: wrap; }
+  .acostado-detail { padding: 18px 12px; }
+  .acostado-filters .search-field { width: 100%; }
+  .acostado-filters label { flex-wrap: wrap; }
+}
 .contract-registration .page-heading .eyebrow { display: flex; align-items: center; gap: 8px; }
 .contract-registration .page-heading p { max-width: 740px; line-height: 1.7; }
 .registration-form, .registration-review, .registration-success, .registration-outcome, .registration-state { padding: 28px; }

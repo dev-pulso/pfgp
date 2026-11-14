@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Building2,
+  BedDouble,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronRight,
@@ -43,9 +44,11 @@ import { PfgpSimulator } from "./components/PfgpSimulator";
 import ContractRegistration from "./components/ContractRegistration";
 
 const Charts = lazy(() => import("./components/Charts"));
+const AcostadoPanel = lazy(() => import("./components/AcostadoPanel"));
 const detailNavigation = [
   { id: "resumen", name: "Visión ejecutiva", icon: LayoutDashboard },
   { id: "analisis", name: "Análisis financiero", icon: ChartNoAxesCombined },
+  { id: "acostado", name: "Acostado", icon: BedDouble },
   { id: "auditoria", name: "Auditoría de datos", icon: FileSearch },
   { id: "episodios", name: "Episodios", icon: Users },
 ];
@@ -96,6 +99,7 @@ export default function App() {
   const [active, setActive] = useState("contratos");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [episode, setEpisode] = useState<Episode | null>(null);
+  const [hasOpenedAcostado, setHasOpenedAcostado] = useState(false);
   const [reviewToken, setReviewToken] = useState(0);
   const [exported, setExported] = useState(false);
   const [basis, setBasis] = useState<TemporalBasis>("dias30");
@@ -128,7 +132,7 @@ export default function App() {
     setHasOpenedRegistration(true);
     setEpisode(null);
     setExported(false);
-    void queryClient.cancelQueries({ predicate: (item) => item.queryKey[0] === "pfgp-contracts" || item.queryKey[0] === "pfgp-dashboard" });
+    void queryClient.cancelQueries({ predicate: (item) => item.queryKey[0] === "pfgp-contracts" || item.queryKey[0] === "pfgp-dashboard" || item.queryKey[0] === "pfgp-acostado" });
   }, [isRegistering, queryClient]);
   useEffect(() => {
     if (isRegistering) return;
@@ -145,6 +149,7 @@ export default function App() {
     return () => observer.disconnect();
   }, [data, selectedId, contractsQuery.data, isRegistering]);
   function openContract(id: number) {
+    setHasOpenedAcostado(false);
     setEpisode(null);
     setReviewToken(0);
     setSelectedId(id);
@@ -152,6 +157,7 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }
   function backToContracts() {
+    setHasOpenedAcostado(false);
     setEpisode(null);
     setSelectedId(null);
     setActive("contratos");
@@ -163,6 +169,7 @@ export default function App() {
       backToContracts();
       return;
     }
+    if (id === "acostado") setHasOpenedAcostado(true);
     setActive(id);
     document.getElementById(id)?.scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -171,6 +178,7 @@ export default function App() {
     });
   }
   function refresh() {
+    setHasOpenedAcostado(false);
     setEpisode(null);
     void query.refetch();
   }
@@ -474,7 +482,7 @@ export default function App() {
                   <dl>
                     <div><dt>Rango solicitado</dt><dd>{shortDate(data.metadata.fechaInicio)} — {shortDate(data.metadata.fechaFinal)}</dd></div>
                     <div><dt>Consulta recibida</dt><dd><time dateTime={data.metadata.consultaRecibidaEn}>{receivedAtBogota(data.metadata.consultaRecibidaEn)}</time></dd></div>
-                    <div><dt>Centro</dt><dd>{data.metadata.centroId}</dd></div>
+                    
                   </dl>
                   <p>Las fechas de actualización y corte histórico del origen están pendientes de confirmar.</p>
                 </div>
@@ -542,6 +550,17 @@ export default function App() {
                 revision={data.metadata.revision}
                 onRefresh={refresh}
               />
+              <section id="acostado" className="section-anchor" aria-labelledby="acostado-title">
+                <Suspense fallback={<p role="status">Preparando la vista de Acostado…</p>}>
+                  <AcostadoPanel
+                    key={`acostado-${selectedId}-${range.inicio}-${range.final}-${query.dataUpdatedAt}`}
+                    range={range}
+                    idContrato={data.metadata.idContrato}
+                    enabled={hasOpenedAcostado}
+                    dark={dark}
+                  />
+                </Suspense>
+              </section>
               <AuditPanel
                 data={data}
                 onReview={() => {

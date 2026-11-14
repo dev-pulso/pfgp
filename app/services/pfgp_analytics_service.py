@@ -77,6 +77,12 @@ class PfgpAnalyticsService:
 
     @staticmethod
     def _revision(contract, inicio, final, bed=None):
+        # El orden de acostado no define alias y puede variar entre consultas.
+        if bed is not None and isinstance(bed.get("iteracciones"), list):
+            bed = {**bed, "iteracciones": sorted(
+                bed["iteracciones"],
+                key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=True, allow_nan=False),
+            )}
         snapshot = json.dumps([inicio, final, contract, bed], sort_keys=True, ensure_ascii=True, allow_nan=False)
         return hmac.new(_REVISION_KEY, snapshot.encode(), hashlib.sha256).hexdigest()
 

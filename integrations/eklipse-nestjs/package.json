@@ -4,7 +4,7 @@
   "description": "Isolated checks against versions from the Eklipse source lockfile; not a standalone server",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "tsc && node --require ./tests/register-alias.cjs --test build/tests/contracts.test.js",
+    "test": "tsc && node --require ./tests/register-alias.cjs --test build/tests/*.test.js",
     "test:reference": "tsc && node ./tests/reference-readers.cjs"
   },
   "devDependencies": {

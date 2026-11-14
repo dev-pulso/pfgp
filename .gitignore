@@ -30,6 +30,9 @@ htmlcov/
 
 # Datos y descargas pesadas temporales (opcional)
 data/
+.local
+entregables
+test
 frontend/node_modules/
 frontend/dist/
 frontend/test-results/

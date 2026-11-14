@@ -97,7 +97,7 @@ export function PfgpSimulator({
 
       <div className="simulator-context">
         <span>
-          Rango solicitado: {shortDate(fechaInicio)} — {shortDate(fechaFinal)} · Centro {centroId}
+          Rango solicitado: {shortDate(fechaInicio)} — {shortDate(fechaFinal)}
         </span>
         <span>
           {codigoContrato ? `Contrato ${codigoContrato}` : `Sin código reportado · ID interno ${idContrato}`} · {selectedCount} de 3 exclusiones

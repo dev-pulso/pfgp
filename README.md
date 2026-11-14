@@ -53,6 +53,12 @@ Abre [el dashboard local](http://localhost:5173). La API se consulta en `http://
 - **Exportar resumen** descarga todos los agrupadores del informe en CSV, con presupuesto, referencia temporal, recepción UTC, centro, revisión, conteos e indicadores de conciliación. Si no hay agrupadores, conserva una fila de contexto contractual. No exporta identidades ni fechas individuales y se neutralizan fórmulas de hoja de cálculo.
 - Los episodios usan alias temporales; no se exponen nombres, ingresos reales ni fechas individuales. Sus métricas financieras siguen siendo información restringida. Esta versión es para uso local; no tiene autenticación de usuarios del dashboard.
 
+## Acostado por fechas seleccionadas
+
+La navegación del contrato incorpora **Acostado · cargos del período**, con resumen, gráfico diario, clasificación y detalle filtrable. Reutiliza el rango aplicado, incluido un solo día o fechas entre meses y años. La selección usa **fecha de orden** y estancias históricas; no depende del censo actual ni equivale a saldo pendiente de facturar.
+
+Requiere integrar el endpoint de cargos en Eklipse y configurar `EKLIPSE_ACOSTADO_CARGOS_URL` en el backend local. Hasta entonces la vista informa que falta habilitar la consulta por fecha y no muestra un cero ni el censo actual como resultado histórico. Véanse el [contrato, criterio temporal y pasos de integración](docs/ACOSTADO_CARGOS.md).
+
 ## Configurar un contrato existente
 
 La ruta `#/contratos/nuevo` permite seleccionar un detalle contractual existente en Eklipse y registrar su presupuesto, fechas, tipo de asociación de servicios y agrupadores PFGP. No crea el maestro contractual. El centro permanece en **99** y los contratos ya configurados no admiten una segunda configuración, incluso con fechas distintas. El presupuesto y la suma de límites pueden diferir.
@@ -77,7 +83,7 @@ Las fechas son obligatorias y deben existir en el calendario; inicio no puede su
 
 El POST del simulador recibe JSON con `inicio`, `final`, `centroId`, `idContrato`, **`revision` obligatoria** y los booleanos `excluirTerapiaVAC`, `excluirLaparoscopiaAvanzada` y `excluirMallasSling`. Si hay varios contratos, es obligatorio seleccionar uno. Las reglas buscan nombres bajo el código `MEDICAMENTOS` y solo trasladan importes de agrupadores con límite positivo distintos de EVENTOS (ID 1). El porcentaje trasladado usa la suma de la facturación original de los agrupadores como denominador. La respuesta incluye contexto y revisión verificables; `totalTrasladadoAEvento` representa la porción entidad, con paciente y bruto separados. Los clientes previos deben actualizarse.
 
-El detalle de servicios usa el ordinal público del episodio y `metadata.revision` del informe abierto; nunca recibe el ingreso real. Verifica la revisión del origen antes de resolver el alias. Si el corte cambió o el backend se reinició, devuelve 409 y pide **Actualizar corte**, evitando abrir otro episodio por un cambio de orden. La respuesta solo incluye el alias, métricas, auditoría y campos de servicios permitidos. Los ID repetidos se detectan dentro de cada registro de episodio, sin mezclar ingresos repetidos entre agrupadores.
+El detalle de servicios usa el ordinal público del episodio y `metadata.revision` del informe abierto; nunca recibe el ingreso real. Verifica la revisión del origen antes de resolver el alias. La revisión ignora únicamente el orden de los registros de `acostado.iteracciones`, que puede variar entre consultas sin cambiar la exposición; conserva sus contenidos y duplicados. Si los datos del corte cambian, cambia el orden de los episodios facturados o el backend se reinicia, devuelve 409 y pide **Actualizar corte**, evitando abrir otro episodio por un cambio de orden. La respuesta solo incluye el alias, métricas, auditoría y campos de servicios permitidos. Los ID repetidos se detectan dentro de cada registro de episodio, sin mezclar ingresos repetidos entre agrupadores.
 
 Los siguientes estados corresponden a las rutas analíticas. El registro de configuraciones devuelve 201 al guardar y distingue permisos, conflictos y escritura incierta según su [contrato de API](docs/REGISTRO_CONTRATOS_PFGP.md#flujo-local-y-api).
 

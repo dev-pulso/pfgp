@@ -7,6 +7,9 @@ from app.adapters.eklipse_client import EklipseClient, EklipseAuthError
 from app.services.pfgp_analytics_service import PfgpAnalyticsService, NoDataError, MultipleContractsError, StaleReportError, ScenarioNotCalculableError
 from app.schemas.pfgp_schemas import SimulacionRequest, SimulacionResponse, PatientDrillDownResponse
 from app.routers.contract_registration import router as contract_registration_router
+from app.adapters.acostado_client import AcostadoClient, AcostadoError
+from app.schemas.acostado import AcostadoResponse
+from app.services.acostado_service import build_acostado_report
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -40,6 +43,26 @@ def get_query(inicio: date, final: date, centroId: int = Query(default=99, ge=99
 def get_analytics_service():
     client = EklipseClient()
     return PfgpAnalyticsService(client)
+
+
+def get_acostado_client():
+    return AcostadoClient()
+
+
+@app.get(f"{settings.API_V1_STR}/pfgp-analytics/acostado/cargos", response_model=AcostadoResponse)
+async def get_acostado_cargos(
+    response: Response,
+    idContrato: int = Query(ge=1, le=2147483647),
+    query: PfgpQuerySchema = Depends(get_query),
+    client: AcostadoClient = Depends(get_acostado_client),
+):
+    try:
+        raw = await client.fetch_cargos(query.inicio, query.final, query.centroId, idContrato)
+        report = build_acostado_report(raw, query.inicio, query.final, query.centroId, idContrato)
+        response.headers['X-PFGP-Privacy'] = 'aliases-v1'
+        return report
+    except AcostadoError as error:
+        raise HTTPException(status_code=error.status, detail={'code': error.code, 'message': error.message}) from None
 
 def source_error(error: Exception) -> HTTPException:
     if isinstance(error, NoDataError):

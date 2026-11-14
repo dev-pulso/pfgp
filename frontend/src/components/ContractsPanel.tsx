@@ -59,7 +59,7 @@ export default function ContractsPanel({
     <div className="contracts-panel">
       <div className="section-heading">
         <div>
-          <span className="eyebrow">CENTRO 99 · CATÁLOGO DE CONTRATOS</span>
+          <span className="eyebrow">CATÁLOGO DE CONTRATOS</span>
           <h2>{count(catalog.totalContratos)} contratos disponibles</h2>
         </div>
         <button
@@ -75,7 +75,7 @@ export default function ContractsPanel({
         <dl>
           <div><dt>Rango solicitado</dt><dd>{shortDate(catalog.inicio)} — {shortDate(catalog.final)}</dd></div>
           <div><dt>Consulta recibida</dt><dd><time dateTime={catalog.consultaRecibidaEn}>{receivedAtBogota(catalog.consultaRecibidaEn)}</time></dd></div>
-          <div><dt>Centro</dt><dd>{catalog.centroId}</dd></div>
+          
         </dl>
         <p>Las fechas de actualización y corte histórico del origen están pendientes de confirmar.</p>
       </div>

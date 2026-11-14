@@ -49,6 +49,8 @@ infrastructure/factories/facturado/facturas-to-contratos.ts
 
 ## Comprobaciones reproducibles
 
+La entrega incluye además el servicio y controlador **AcostadoCargos**, registrados por el parche de módulo. Consultan cargos por fecha de orden y estancia histórica con parámetros SQL, conservando los lectores anteriores. Sus criterios, campos y validaciones previas al despliegue se describen en [Acostado · cargos del período](../../docs/ACOSTADO_CARGOS.md). Si el módulo ya tiene aplicada la integración anterior, registrar únicamente estos dos componentes nuevos, sin reaplicar el parche completo.
+
 Desde esta carpeta: `npm ci --ignore-scripts`, `npm run check` y `npm test`. Las pruebas emplean límites externos simulados y no se conectan a SQL Server. Comprueban DTO, permisos del servicio, errores, parámetros decimales, lógica transaccional, unión de códigos y agrupación por detalle. No acreditan el comportamiento de los guardas reales, el esquema, los bloqueos ni el rollback del motor: estos puntos requieren staging. El parche puede comprobarse sin aplicarlo con `git apply --check` sobre el commit indicado.
 
 Resultado del 5 de noviembre de 2026: **13 pruebas aprobadas**, comprobación TypeScript correcta y `git apply --check` aprobado. Además se ejecutaron los lectores de referencia parcheados en memoria con ORM simulados: facturado conserva detalles, presupuestos, recuperación y varias facturas del segundo contrato; acostado resuelve los presupuestos por ID de detalle con y sin snapshot. Los controles negativos con el código original reprodujeron los defectos corregidos. El clon de referencia permaneció intacto. La compilación en el proyecto completo y la validación SQL siguen pendientes de integración.
