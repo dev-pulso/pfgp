@@ -1,6 +1,7 @@
 import { ArrowRight, Copy, FileWarning, ListChecks } from "lucide-react";
 import type { Dashboard } from "../api/schema";
 import { amount, count, percent, residualAmount } from "../lib/format";
+import { groupKey } from "../lib/analytics";
 
 type Balance = Dashboard["conciliacionNiveles"]["contratoAgrupadores"];
 const balanceValue = (value: number | null) =>
@@ -59,7 +60,7 @@ export default function AuditPanel({
       title: "Agrupadores con conteos distintos",
       value: `${count(totalGap)} de diferencia absoluta`,
       detail:
-        "Compara iteraciones reportadas y registros JSON. Una diferencia no prueba eventos omitidos.",
+        "Compara la cantidad de episodios reportados con el número de episodios en el detalle.",
     },
   ];
   return (
@@ -107,7 +108,7 @@ export default function AuditPanel({
               <thead><tr><th scope="col">Agrupador</th><th scope="col">Episodios</th><th scope="col">Cabecera COP</th><th scope="col">Suma de episodios COP</th><th scope="col">Diferencia COP</th><th scope="col">Estado</th></tr></thead>
               <tbody>
                 {levels.agrupadores.map((group) => (
-                  <tr key={group.idAgrupador}>
+                  <tr key={groupKey(group)}>
                     <th scope="row">{group.nombre || "Sin nombre reportado"}</th>
                     <td>{count(group.cantidadEpisodios)}</td>
                     <BalanceCells balance={group} />
@@ -176,14 +177,14 @@ export default function AuditPanel({
               <thead>
                 <tr>
                   <th>Agrupador</th>
-                  <th>Reportado API</th>
-                  <th>Registros JSON</th>
+                  <th>Episodios reportados</th>
+                  <th>Episodios en el detalle</th>
                   <th>Diferencia con signo</th>
                 </tr>
               </thead>
               <tbody>
                 {different.map((g) => (
-                  <tr key={g.idAgrupador}>
+                  <tr key={groupKey(g)}>
                     <td>{g.nombre}</td>
                     <td>{count(g.iteracionesReportadasAPI)}</td>
                     <td>{count(g.iteracionesRealesJSON)}</td>

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchDashboard, fetchContracts, fetchPatientDrillDown, fetchSimulation } from "./dashboard";
-import { fixture, catalogFixture, drillDownFixture, simulationFixture } from "../../e2e/fixture";
+import { fetchDashboard, fetchContracts, fetchPatientDrillDown } from "./dashboard";
+import { fixture, catalogFixture, drillDownFixture } from "../../e2e/fixture";
 
 const range = { inicio: "2026-10-01", final: "2026-10-20" };
 afterEach(() => vi.unstubAllGlobals());
@@ -17,6 +17,25 @@ it("elimina propiedades no autorizadas antes de almacenar en Query", async () =>
   mock({ ...fixture(), interno: "NO_PUBLICAR" });
   const data = await fetchDashboard(range, 100);
   expect("interno" in data).toBe(false);
+});
+
+it("envía el corte del catálogo y rechaza informes de otro corte", async () => {
+  const corteId = fixture().metadata.corteId;
+  mock(fixture());
+  await fetchDashboard(range, 100, undefined, corteId);
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`corteId=${corteId}`), expect.anything());
+  await expect(fetchDashboard(range, 100, undefined, "d".repeat(64))).rejects.toMatchObject({ kind: "invalid" });
+  mock({ ...catalogFixture(), corteId: undefined });
+  await expect(fetchContracts(range)).rejects.toMatchObject({ kind: "invalid" });
+});
+
+it("mantiene el corte al abrir servicios", async () => {
+  const corteId = fixture().metadata.corteId;
+  const detail = drillDownFixture();
+  mock(detail);
+  await fetchPatientDrillDown({ ...range, centroId: 99, idContrato: 100,
+    consecutivoIngreso: 1, revision: detail.revision, corteId });
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`corteId=${corteId}`), expect.anything());
 });
 it("exige centro 99 y recepción con zona horaria en el informe", async () => {
   for (const changes of [{ centroId: 98 }, { consultaRecibidaEn: "2026-11-05T15:30:00" }, { consultaRecibidaEn: null }]) {
@@ -72,7 +91,7 @@ it("conserva AbortSignal para cancelar el transporte", async () => {
   );
 });
 
-it("muestra una instrucción de autenticación sin revelar el mensaje remoto", async () => {
+it("informa la falta de acceso sin mostrar credenciales ni el mensaje remoto", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(
@@ -84,7 +103,7 @@ it("muestra una instrucción de autenticación sin revelar el mensaje remoto", a
   );
   await expect(fetchDashboard(range, 100)).rejects.toMatchObject({
     kind: "auth",
-    message: expect.stringContaining("EKLIPSE_TOKEN"),
+    message: "El acceso a los informes de Eklipse no está disponible. Contacta al equipo de soporte.",
   });
 });
 
@@ -146,32 +165,4 @@ it("rechaza un detalle de otro contrato, episodio, corte o identidad", async () 
     mock({ ...data, ...changes });
     await expect(fetchPatientDrillDown(request)).rejects.toMatchObject({ kind: "invalid" });
   }
-});
-
-const simulationRequest = {
-  ...range, centroId: 99, idContrato: 100, revision: "a".repeat(64),
-  excluirTerapiaVAC: false, excluirLaparoscopiaAvanzada: false, excluirMallasSling: false,
-};
-
-it("vincula la simulación al contrato, rango y revisión enviados", async () => {
-  const result = { ...simulationFixture(), ...range, centroId: 99, idContrato: 100, revision: simulationRequest.revision };
-  mock(result);
-  await expect(fetchSimulation(simulationRequest)).resolves.toMatchObject({ revision: simulationRequest.revision });
-  expect(fetch).toHaveBeenCalledWith(expect.stringContaining("simulador-exclusiones"), expect.objectContaining({
-    method: "POST", body: JSON.stringify(simulationRequest),
-  }));
-  for (const changes of [{ idContrato: 101 }, { final: "2026-10-21" }, { revision: "b".repeat(64) }, { centroId: 98 }]) {
-    mock({ ...result, ...changes });
-    await expect(fetchSimulation(simulationRequest)).rejects.toMatchObject({ kind: "invalid" });
-  }
-});
-
-it.each([
-  [409, "STALE_REPORT", "stale"],
-  [409, "DUPLICATE_CONTRACTS", "multiple"],
-  [422, "SCENARIO_NOT_CALCULABLE", "scenario"],
-])("distingue error %s %s sin exponer el mensaje remoto", async (status, code, kind) => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: { code, message: "PRIVADO" } }), { status })));
-  await expect(fetchSimulation(simulationRequest)).rejects.toMatchObject({ kind });
-  try { await fetchSimulation(simulationRequest); } catch (error) { expect(String(error)).not.toContain("PRIVADO"); }
 });

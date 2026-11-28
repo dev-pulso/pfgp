@@ -20,6 +20,8 @@ El dashboard conserva sus secciones anteriores y añade:
 
 Los episodios añaden `idAgrupador`, `totalRecuperado`, `discrepanciaResidual`, `importeEntidadServicios` e `importePacienteServicios`. Los agrupadores añaden efectos volumen/valor, diferencia de presupuesto implícito, mediana, percentil 90 y cantidad de observaciones. Cada servicio del detalle añade `importeEntidad` e `importePaciente` calculados con la cantidad.
 
+En Facturado, `idAgrupador` es nulo cuando Eklipse omite el identificador del agrupador. Cada agrupador, sus episodios y su fila de conciliación comparten un `ordinalAgrupador`, numerado desde 1 dentro del contrato y del corte. Así se pueden relacionar los registros incluso cuando varios agrupadores tienen el mismo nombre.
+
 Se conservan `presupuestoTotalLimite` como suma de límites y `discrepanciaIntegridad` como diferencia bruta. Los campos históricos de proyección y burn rate permanecen para compatibilidad; la interfaz utiliza las referencias explícitas y no interpreta esas cifras como cierre mensual validado.
 
 ### Contrato de conciliación entre niveles
@@ -32,43 +34,20 @@ El catálogo y dashboard requieren ahora estos campos de contexto y balances par
 
 El exportador utiliza la cabecera auditada del balance para **Facturado COP** del agrupador. Ante una cabecera ausente, deja facturación y ejecución porcentual vacías en vez de tomar el cero predeterminado de campos históricos. Una prueba unitaria cubre este caso; la compilación se repitió después de corregirlo.
 
-## Cambio obligatorio del simulador
-
-La petición `POST /api/v1/pfgp-analytics/simulador-exclusiones` exige ahora `revision`, tomada del dashboard abierto:
-
-```json
-{
-  "inicio": "2026-10-01",
-  "final": "2026-10-30",
-  "centroId": 99,
-  "idContrato": 100,
-  "revision": "REVISION_DE_64_CARACTERES_HEXADECIMALES_DEL_DASHBOARD",
-  "excluirTerapiaVAC": true,
-  "excluirLaparoscopiaAvanzada": false,
-  "excluirMallasSling": false
-}
-```
-
-La cadena del ejemplo es un marcador: debe sustituirse por el valor real de `metadata.revision` antes de enviar la petición. El campo no puede omitirse.
-
-La respuesta añade `inicio`, `final`, `centroId`, `idContrato` y `revision`. El cliente verifica que coincidan con la solicitud. `totalTrasladadoAEvento` y `montoExcluidoEvento` pasan a representar **porción entidad**, corrigiendo el uso anterior del bruto. Se añaden `totalTrasladadoPaciente`, `totalTrasladadoBruto`, `montoExcluidoPaciente` y `montoExcluidoBruto`.
-
-El remanente no se recorta a cero. Un escenario incoherente falla de forma explícita. Los clientes anteriores deben actualizar su petición y la interpretación de importes al mismo tiempo que el backend.
-
 ## Revisión y errores
 
 La revisión HMAC incluye el contrato seleccionado, su componente `acostado` y las fechas. Un cambio en otro contrato no invalida este informe; un cambio relevante en el elegido sí. Reiniciar el backend invalida revisiones previas. El selector temporal no forma parte de la revisión.
 
 | HTTP | Código o comportamiento |
 | --- | --- |
-| 200 | Catálogo, dashboard, detalle o simulación validados; sin caché. |
+| 200 | Catálogo, dashboard y detalle validados; sin caché. |
 | 404 | Contrato o episodio no disponible. |
 | 409 | `STALE_REPORT`: actualizar corte; `DUPLICATE_CONTRACTS`: identificadores ambiguos del origen. |
-| 422 | Validación de petición o `SCENARIO_NOT_CALCULABLE`: faltan bases monetarias válidas o el traslado supera la cabecera. |
+| 422 | Validación de petición. |
 | 503 | `SOURCE_AUTH_REQUIRED`: token ausente o rechazado. |
 | 502 | Conexión o estructura incompatible, sin revelar la excepción del proveedor. |
 
-El navegador distingue los códigos de negocio; un escenario no calculable no se presenta como error de fechas. Se mantiene `X-PFGP-Privacy: aliases-v1`, CORS local, `Cache-Control: no-store` y ausencia de respaldo automático.
+Se mantiene `X-PFGP-Privacy: aliases-v1`, CORS local, `Cache-Control: no-store` y ausencia de respaldo automático.
 
 ## Precisión y ausencia
 

@@ -1,6 +1,6 @@
 # Pendientes priorizados · 5 de noviembre de 2026
 
-**Regla confirmada por el usuario:** todas las consultas utilizan siempre `centroId=99`, incluido catálogo, dashboard, detalle y simulador. Esta restricción ya está aplicada en los flujos HTTP. La comparación con la etiqueta «TODOS» de Eklipse no cambia el centro obligatorio.
+**Regla confirmada por el usuario:** todas las consultas utilizan siempre `centroId=99`, incluido catálogo, dashboard, acostado y detalle. Esta restricción ya está aplicada en los flujos HTTP. La comparación con la etiqueta «TODOS» de Eklipse no cambia el centro obligatorio.
 
 | Prioridad | Pendiente | Criterio de cierre |
 | --- | --- | --- |
@@ -18,6 +18,6 @@
 | Media | Ejecutar suite e2e ampliada | Hay 20 escenarios analíticos y 6 de configuración de contratos escritos. Las comprobaciones manuales con datos sintéticos se registran por separado; falta ejecutar el runner completo y renovar comprobaciones automatizadas de accesibilidad. |
 | Baja | Dependencias Python reproducibles | Fijar versiones después de validar compatibilidad y revisar advertencias del adaptador de pruebas. |
 
-La mejora implementa separación de presupuestos, conciliación residual, exposición combinada bajo supuesto explícito, referencias temporales seleccionables, simulación sobre porción entidad y revisión, Pareto completo, concentración y comparación por agrupador. El README registra las pruebas aprobadas y la comprobación local agregada.
+La mejora implementa separación de presupuestos, conciliación residual, exposición combinada bajo supuesto explícito, referencias temporales seleccionables, revisión del corte, Pareto completo, concentración y comparación por agrupador. El README registra las pruebas aprobadas y la comprobación local agregada.
 
 La [auditoría de Eklipse del 5 de noviembre](AUDITORIA_EKLIPSE_2026-11-05.md) registra por separado la extracción anterior, la consulta actual y las comprobaciones visuales, con estados de evidencia explícitos.

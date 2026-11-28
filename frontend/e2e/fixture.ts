@@ -1,4 +1,4 @@
-import type { Dashboard, Contracts, PatientDrillDown, SimulationRequest } from "../src/api/schema";
+import type { Dashboard, Contracts, PatientDrillDown } from "../src/api/schema";
 
 // Datos sintéticos exclusivos de pruebas; jamás se importan desde src/.
 export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato = 100): Dashboard {
@@ -54,6 +54,7 @@ export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato 
   const gross = billed + 300000;
   return {
     metadata: {
+      corteId: "c".repeat(64),
       centroId: 99, consultaRecibidaEn: "2026-11-05T20:30:00Z",
       idContrato, codigoContrato: `TEST-PFGP-${idContrato}`,
       nombreContrato: idContrato === 100 ? "Contrato sintético de validación" : `Contrato adicional ${idContrato}`,
@@ -113,8 +114,16 @@ export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato 
   };
 }
 
+export function emptyAcostadoFixture(inicio: string, final: string, idContrato: number) {
+  return { inicio, final, centroId: 99, idContrato, fuente: "acostado", fechaCargosValidada: false,
+    consultaRecibidaEn: "2026-11-17T17:00:00Z", totalCargos: 0, registrosIngreso: 0, registrosSinDetalle: 0,
+    valorTotal: 0, sumaServicios: 0, diferenciaCabecera: 0, valorInsumosMedicamentos: 0, valorServicios: 0,
+    cargosEnCero: 0, cargosNegativos: 0, cargosSinImporte: 0, cargos: [], ingresos: [] };
+}
+
 export function catalogFixture(inicio = "2026-10-01", final = "2026-10-20", size = 2): Contracts {
   return {
+    corteId: "c".repeat(64),
     inicio, final, centroId: 99, totalContratos: size,
     consultaRecibidaEn: "2026-11-05T20:30:00Z",
     contratos: Array.from({ length: size }, (_, index) => {
@@ -143,26 +152,5 @@ export function drillDownFixture(inicio = "2026-10-01", final = "2026-10-20", id
       importeEntidad: index === 0 ? 26350000 : index === 25 ? 0 : 100000,
       importePaciente: index === 0 ? 250000 : 0, es_duplicado: index === 2, es_cero: index === 25,
     })),
-  };
-}
-
-export function simulationFixture(request: SimulationRequest = {
-  inicio: "2026-10-01", final: "2026-10-20", centroId: 99, idContrato: 100,
-  revision: fixture().metadata.revision,
-  excluirTerapiaVAC: false, excluirLaparoscopiaAvanzada: false, excluirMallasSling: false,
-}) {
-  const transferred = (request.excluirTerapiaVAC ? 100000 : 0) + (request.excluirLaparoscopiaAvanzada ? 200000 : 0) + (request.excluirMallasSling ? 50000 : 0);
-  const patient = transferred / 10;
-  return {
-    inicio: request.inicio, final: request.final, centroId: request.centroId, idContrato: request.idContrato, revision: request.revision,
-    totalFacturadoOriginal: 1200000, totalFacturadoSimuladoPGP: 1200000 - transferred, totalTrasladadoAEvento: transferred,
-    totalTrasladadoPaciente: patient, totalTrasladadoBruto: transferred + patient, alivioFinancieroPct: transferred / 12000,
-    agrupadoresRecalculados: [{
-      idAgrupador: 2, nombre: "Cirugía", limite: 1000000, facturadoOriginal: 1200000, montoExcluidoEvento: transferred,
-      montoExcluidoPaciente: patient, montoExcluidoBruto: transferred + patient, facturadoSimuladoPGP: 1200000 - transferred,
-      ejecucionOriginalPct: 120, ejecucionSimuladaPct: (1200000 - transferred) / 10000,
-      estadoOriginal: "DESBORDADO", estadoSimulado: transferred >= 200000 ? "EN_RANGO" : "DESBORDADO",
-    }],
-    topInsumosTrasladados: [],
   };
 }

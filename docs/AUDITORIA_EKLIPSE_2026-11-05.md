@@ -6,7 +6,7 @@ Este documento conserva únicamente importes, conteos y observaciones agregadas.
 
 ## Regla de consulta confirmada
 
-El usuario confirmó el 5 de noviembre de 2026 que **todas las consultas deben realizarse siempre con `centroId=99`**. Aplica a catálogo, dashboard, detalle de episodios y simulador. El frontend ya utiliza ese valor y el backend rechaza otros centros con HTTP 422 antes de consultar Eklipse; se verificó esta restricción mediante lectura del código.
+El usuario confirmó el 5 de noviembre de 2026 que **todas las consultas deben realizarse siempre con `centroId=99`**. Aplica a catálogo, dashboard, acostado y detalle de episodios. El frontend ya utiliza ese valor y el backend rechaza otros centros con HTTP 422 antes de consultar Eklipse; se verificó esta restricción mediante lectura del código.
 
 La correspondencia visual entre «TODOS» y el código 99 queda pendiente únicamente para explicar la comparación con la pantalla de Eklipse. No es una decisión de configuración pendiente ni autoriza consultar con otro centro.
 
@@ -100,8 +100,7 @@ Los $5.881.148 y cuatro registros de Municipios **coinciden con el componente Ac
 | T08 | Conciliación | Diferencia residual considera facturado y recuperado | Pendiente | Registrar conteos y monto residual de la consulta actual, sin identificar episodios. |
 | T09 | Exposición con `acostado` | Componentes, disponibilidad y solapamientos se presentan con su estado | Parcial | UI Acostado Municipios: $5.881.148 y 4 registros, coincidentes con el módulo. Exposición combinada y solapamientos no verificados en UI. |
 | T10 | Selector temporal local | Cambia referencia 30 días/calendario sin modificar datos observados | Pendiente | Para octubre, calendario utiliza 31 días. |
-| T11 | Simulador local | Usa porción entidad, preserva conservación de importes y verifica revisión | Pendiente | No ejecutar cambios en facturación del origen. |
-| T12 | Errores y actualización | Un cambio de revisión exige actualizar antes de detalle o simulación | Pendiente | Registrar comportamiento observado, sin provocar cambios en el origen. |
+| T12 | Errores y actualización | Un cambio de revisión exige actualizar antes del detalle | Pendiente | Registrar comportamiento observado, sin provocar cambios en el origen. |
 | T13 | Privacidad | Interfaz local y exportación no exponen identidades directas | Pendiente | Revisión visual y de campos permitidos; no guardar datos personales como evidencia. |
 | T14 | Calendario y validación en Eklipse | Es posible seleccionar y aplicar un rango válido | Bloqueado para continuar | Tres intentos sin calendario visible; fecha final inválida. Dos errores `NG0201` observados, sin causalidad demostrada. |
 | T15 | Actualización en Eklipse | La consulta termina y permite identificar filtros y resultado | Parcial | Carga terminada; volvió Facturado con los mismos importes. Los parámetros efectivamente aplicados siguen sin verificarse. |
@@ -115,7 +114,7 @@ Para cerrar la comparación se requiere:
 1. Verificar la correspondencia entre el centro visible y su código, y conseguir un rango aceptado por el formulario.
 2. Identificar los parámetros efectivamente enviados por Eklipse al actualizar, sin registrar credenciales ni datos personales.
 3. Repetir el contraste de Facturado y Acostado con esos mismos parámetros y una extracción identificable.
-4. Contrastar la interfaz local, su selector temporal, conciliación, simulador, detalles y exportación con la respuesta correspondiente.
+4. Contrastar la interfaz local, su selector temporal, conciliación, detalles y exportación con la respuesta correspondiente.
 
 La revisión visual no modificó la facturación ni los datos del origen. En una fase posterior se implementaron las mejoras locales de trazabilidad y conciliación descritas a continuación. La causa de la diferencia de Facturado debe demostrarse antes de modificar la interpretación de la respuesta del proveedor.
 
@@ -127,7 +126,6 @@ La revisión visual no modificó la facturación ni los datos del origen. En una
 | Alta | Conservar el contexto del informe al editar filtros | **Implementada en el módulo local** | El borrador de fechas no reemplaza el rango solicitado del informe hasta aplicar una consulta. El selector temporal no modifica recepción ni revisión. |
 | Alta | Conciliar cabecera, agrupadores y episodios | **Implementada en el módulo local** | Comparaciones independientes, con estados explícitos y tolerancia de $0,01. Las diferencias opuestas permanecen visibles por agrupador y se suman en valor absoluto, sin duplicar los balances del contrato. |
 | Media | Mostrar juntos episodios y servicios | **Implementada en el módulo local** | Permite observar cambios de volumen de detalle aunque no cambie la cantidad de episodios. |
-| Media | Identificar el contrato del simulador mediante su código público | **Implementada en el módulo local** | El ID interno continúa como parámetro de API; la interfaz muestra el código del contrato abierto. |
 | Media | Exportar contexto y balances agregados | **Implementada en el módulo local** | CSV con recepción UTC, centro, revisión, conteos, diferencias y estados; mantiene una fila de contexto cuando no hay agrupadores. |
 | Alta | Acreditar filtros efectivos de Eklipse y equivalencia del centro | **Pendiente en el origen** | El centro visible TODOS no está relacionado de forma verificada con el código 99; el rango se observó inválido. |
 | Alta | Resolver el desfase de Facturado de Municipios | **Pendiente de causa demostrada** | Persisten $414.590.185 en API/módulo frente a $372.453.246 en la interfaz observada. Las mejoras locales conservan los importes recibidos. |
@@ -155,9 +153,7 @@ Esta validación se distingue de la auditoría visual parcial de Eklipse. Las co
 | Contrato conciliado | TEST-PFGP-100 presenta balances conciliados | Escenario sintético de control. |
 | Selector calendario | Octubre completo muestra 100 % de avance de referencia; **cuatro consultas antes y después del cambio** | El selector no realiza extracción adicional ni modifica los importes observados. |
 | CSV | Descargado y verificado con recepción, rango, referencia, centro 99, signos +100/−100 y absoluto 200 | Datos agregados sintéticos, sin identidades de pacientes. |
-| Simulador | Contexto muestra código **TEST-PFGP**; escenario sin exclusiones correcto: **$1.200.000 = $1.200.000 + $0** | Flujo con mocks; no acredita una simulación contra el origen ni una nueva revisión completa de todas las reglas del motor. |
 | Detalle de servicios | Apertura y cierre correctos del **Episodio 0001** sintético | Flujo con mocks; no se utilizaron identidades reales. |
-| Centro fijo en transporte | **Ocho solicitudes** entre catálogo, dashboard, episodio y simulador utilizaron **99** | Observación de los cuatro flujos sintéticos; no valida el mapeo del centro TODOS en Eklipse. |
 | Vista móvil | Ancho de 390 px, sin desbordamiento global; tablas con desplazamiento propio | Revisión manual, sin atribuir una nueva ejecución Axe. |
 | Modo oscuro y cierre de pestaña de prueba | Modo oscuro verificado; pestaña de prueba cerrada y viewport restaurado | Revisión manual con datos sintéticos. |
 

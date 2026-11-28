@@ -1,5 +1,4 @@
-from datetime import date
-from pydantic import BaseModel, Field, ConfigDict, AwareDatetime, field_validator, model_validator
+from pydantic import BaseModel, Field, ConfigDict, AwareDatetime
 from typing import List, Optional, Literal
 
 class FiniteModel(BaseModel):
@@ -22,6 +21,7 @@ class MetadataResponse(FiniteModel):
     diasCorteAnalizados: int
     avanceTemporalMesPct: float
     revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    corteId: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 class KpisGlobalesResponse(FiniteModel):
     presupuestoTotalLimite: float
@@ -43,8 +43,12 @@ class AuditoriaCalidadDatosResponse(FiniteModel):
     lucroCesantePorServiciosEnCero: float
     gastoHuerfanoAgrupadorEventos: float
 
-class AgrupadorKpiResponse(FiniteModel):
-    idAgrupador: int
+class ReferenciaAgrupador(FiniteModel):
+    idAgrupador: int | None
+    ordinalAgrupador: int = Field(ge=1, description="Posición del agrupador en el contrato de este informe")
+
+
+class AgrupadorKpiResponse(ReferenciaAgrupador):
     nombre: str
     peso: float
     limitePresupuestal: float
@@ -69,8 +73,7 @@ class AgrupadorKpiResponse(FiniteModel):
     p90Facturacion: Optional[float]
     cantidadObservaciones: int
 
-class EpisodioKpiResponse(FiniteModel):
-    idAgrupador: int
+class EpisodioKpiResponse(ReferenciaAgrupador):
     consecutivoIngreso: int = Field(ge=1, description="Ordinal temporal del informe; no es el ingreso del origen")
     paciente: str = Field(pattern=r"^Episodio \d{4,}$", description="Alias temporal sin identidad personal")
     agrupador: str
@@ -166,8 +169,7 @@ class BalanceConciliacionResponse(FiniteModel):
     estado: Literal["conciliado", "con_diferencia", "no_evaluable"]
 
 
-class AgrupadorConciliacionResponse(BalanceConciliacionResponse):
-    idAgrupador: int
+class AgrupadorConciliacionResponse(BalanceConciliacionResponse, ReferenciaAgrupador):
     nombre: str
     cantidadEpisodios: int
 
@@ -238,60 +240,10 @@ class ContractSummaryResponse(FiniteModel):
 
 
 class ContractsResponse(FiniteModel):
+    corteId: str = Field(pattern=r"^[a-f0-9]{64}$")
     inicio: str
     final: str
     centroId: int = Field(default=99, ge=99, le=99)
     consultaRecibidaEn: AwareDatetime
     totalContratos: int
     contratos: List[ContractSummaryResponse]
-
-class SimulacionRequest(PfgpQuerySchema):
-    idContrato: Optional[int] = Field(default=None, ge=1)
-    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
-    # Categorías o palabras clave de insumos a excluir de la bolsa PGP
-    excluirTerapiaVAC: bool = Field(default=False, description="Excluir Cánisters y Foams de presión negativa")
-    excluirLaparoscopiaAvanzada: bool = Field(default=False, description="Excluir Trócares y Endo Shears")
-    excluirMallasSling: bool = Field(default=False, description="Excluir Mallas y Slings urológicos")
-    # Opcional: lista de nombres exactos seleccionados por el usuario
-    insumosExcluidosManuales: List[str] = Field(default_factory=list)
-
-    @field_validator("inicio", "final")
-    @classmethod
-    def valid_date(cls, value: str) -> str:
-        date.fromisoformat(value)
-        return value
-
-    @model_validator(mode="after")
-    def valid_range(self):
-        if self.inicio > self.final:
-            raise ValueError("La fecha inicial debe ser anterior o igual a la final.")
-        return self
-
-class AgrupadorSimulado(FiniteModel):
-    idAgrupador: int
-    nombre: str
-    limite: Optional[float]
-    facturadoOriginal: float
-    montoExcluidoEvento: float
-    montoExcluidoPaciente: float
-    montoExcluidoBruto: float
-    facturadoSimuladoPGP: float
-    ejecucionOriginalPct: Optional[float]
-    ejecucionSimuladaPct: Optional[float]
-    estadoOriginal: str
-    estadoSimulado: str
-
-class SimulacionResponse(FiniteModel):
-    inicio: str
-    final: str
-    centroId: Literal[99]
-    idContrato: int
-    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
-    totalFacturadoOriginal: float
-    totalFacturadoSimuladoPGP: float
-    totalTrasladadoAEvento: float
-    totalTrasladadoPaciente: float
-    totalTrasladadoBruto: float
-    alivioFinancieroPct: float
-    agrupadoresRecalculados: List[AgrupadorSimulado]
-    topInsumosTrasladados: List[dict]

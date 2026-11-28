@@ -1,62 +1,53 @@
-# Acostado · cargos del período
+# Acostado · ingresos, agrupadores y servicios
 
-La vista responde a **qué cargos se generaron durante el rango seleccionado**. Reutiliza el contrato y las fechas aplicadas del panel, siempre con centro 99. No fija octubre ni otro mes; admite días individuales y rangos entre meses o años. Abrir **Acostado** en la navegación consulta el resultado; **Actualizar cargos** repite esa consulta. Aplicar otro rango o contrato descarta la vista anterior.
+La vista usa el bloque `acostado` de la respuesta inicial de **`EKLIPSE_BASE_URL`**, conservada en el backend con el `corteId` del catálogo. Abrir o releer acostado no consulta de nuevo Eklipse. Solo aplicar otras fechas o pulsar **Actualizar corte** renueva el origen. No necesita otra URL, un endpoint adicional en Eklipse ni un despliegue NestJS para funcionar.
 
-## Criterio de selección
+La lista por ingreso se carga automáticamente al abrir el contrato; no hay un botón de consulta adicional. La carga solicita al backend el bloque del corte conservado, sin nuevas llamadas a Eklipse. Cada ingreso tiene un botón **Ver detalle**. El diálogo abre en **Agrupadores** y permite cambiar a **Servicios** con los datos ya cargados.
 
-La fecha disponible en la referencia de Eklipse es **la fecha de orden** (`SLNORDSER.SOSFECORD`). La interfaz lo identifica explícitamente; no se presenta como fecha de ejecución clínica ni fecha de factura. El contrato del endpoint espera que esa columna esté almacenada en hora local de Bogotá. Antes del despliegue debe verificarse esa convención en la base instalada; si está en UTC, corresponde convertir los límites a UTC en el lector.
+## Fechas y alcance
 
-Un cargo pertenece al resultado cuando:
+Las fechas aplicadas del panel se envían al origen con `centroId=99`. Se selecciona exclusivamente el bloque cuyo `idContrato` corresponde al contrato abierto. Los metadatos conservan ese **rango solicitado**, sin afirmar que las filas de acostado estén filtradas por fecha del cargo.
 
-- Su orden cae entre el inicio a las 00:00 y el final completo, inclusive.
-- Pertenece al ID del detalle contractual seleccionado, dentro del contexto autenticado y el centro lógico 99. Se conserva el significado existente de 99: todos los centros con referencia no nula del contexto.
-- La orden no está anulada (`SOSESTADO <> 2`, regla del lector SQL heredado).
-- Existe una estancia del mismo ingreso que contiene el instante de la orden: entrada inclusiva, salida exclusiva o sin salida.
+La respuesta revisada no incluye fecha individual en los servicios. La vista indica: **El origen no informa la fecha de cada cargo. No se puede validar que los servicios correspondan al rango seleccionado.** Las fechas de ingreso y de estancia no se utilizan como sustituto; no se distribuyen importes por día ni se dibuja un gráfico diario. La estancia reportada se presenta como métrica del ingreso, sin convertirla en una fecha del servicio.
 
-La consulta utiliza `EXISTS`, evitando multiplicar cargos cuando existen estancias solapadas. No depende del estado actual de cama o ingreso ni de que la estancia siga abierta. Cada `SLNSERPRO.OID` aparece una sola vez. Órdenes en el mismo ingreso pueden generar varios cargos legítimos del mismo servicio.
+Por ejemplo, las consultas de octubre y noviembre pueden devolver los mismos importes de acostado. La vista muestra el detalle que llegó en cada respuesta, no un saldo histórico ni cargos acreditados al período solicitado.
 
-El importe sigue la base bruta del acostado heredado: cantidad × valor unitario (`SERVALPRO`), con decimales SQL conservados como cadenas hasta el cálculo Python. Se mantienen ajustes negativos y ceros. El backend local rechaza fechas fuera del rango, cargos duplicados por identidad, importes no finitos, productos inconsistentes y contextos distintos; no publica resultados parciales.
+## Detalle e importes
 
-La cantidad se convierte a `decimal(18,4)` y el unitario a `decimal(19,4)` para obtener un producto `decimal(38,8)`, conforme a las [reglas de precisión de SQL Server](https://learn.microsoft.com/en-us/sql/t-sql/data-types/precision-scale-and-length-transact-sql). Un desbordamiento debe fallar la consulta; no se recorta un importe para publicar el resultado.
+Se conserva cada fila de `iteracciones[].servicios[]`, incluidas las repeticiones de ID. La lista muestra `consecutivoIngreso`, el número real reportado por Eklipse, junto al nombre de `nombreCompletoPaciente`. La búsqueda acepta número y nombre. Si faltan, se indica **Ingreso no informado** o **Nombre no informado**, sin inventar datos. Los ordinales y alias internos se conservan para relacionar filas dentro del corte y no se muestran. No se publican documentos, códigos de cama ni fechas individuales de ingreso.
 
-**No es un saldo histórico pendiente por facturar.** Los cargos del período pueden estar facturados actualmente. Por eso este total se mantiene independiente del facturado y del acostado censal heredado y no se añade a sus indicadores de exposición combinada. Tampoco reconstruye modificaciones o anulaciones tal como eran en una fecha pasada: usa el estado de los registros consultados ahora.
+Cada fila de `iteracciones` se presenta como un registro de ingreso, sin fusionar filas por identificador real. La tabla muestra días de estancia, `totalFacturado` del ingreso como **Valor reportado**, suma de `servicios[].valorTotal`, diferencia detalle − cabecera y cantidad de servicios. Una cabecera de ingreso ausente queda como N/D; no se reconstruye con el detalle. Los registros sin servicios permanecen visibles: una lista explícitamente vacía confirma cero filas; un detalle ausente conserva importes desconocidos.
 
-## API e integración
+**Agrupadores** suma los servicios de ese ingreso por el par `idAgrupador` y `nombreAgrupador` reportado. Se incluyen todos los servicios repetidos y los valores firmados; un importe desconocido deja desconocido el total del grupo. Un ID distinto conserva un grupo distinto aunque el nombre coincida. Una clasificación ausente aparece como **Sin agrupador informado**; no se deduce a partir del código ni se copia de Facturado.
 
-Origen nuevo:
+**Servicios** muestra exclusivamente las filas del ingreso seleccionado, con su clasificación, cantidad, valor unitario y total, búsqueda, filtro por tipo y paginación. El diálogo admite Escape y devuelve el foco al botón de apertura.
 
-```text
-GET /v1/pfgp/acostado/cargos?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99&idContrato=ID
-```
+La comprobación de estructura del 17 de noviembre de 2026, rango solicitado 1–17 de noviembre y centro 99, confirmó `idAgrupador` y `nombreAgrupador` en los servicios de ambos contratos. En esa respuesta todos estaban clasificados como **EVENTOS**; la aplicación conserva lo que indique cada corte, sin reclasificarlo. La revisión solo imprimió nombres de campos, conteos y clasificación agregada, sin guardar respuestas clínicas.
 
-Devuelve el marcador `version: acostado-cargos-v1`, contexto, base temporal, zona y cargos con identidad interna y fecha de orden. No consulta pacientes ni devuelve nombres, documentos o camas. Conserva `CommonGuards` y la autoridad de lectura PFGP. El lector usa parámetros SQL para contrato y fechas; rechaza filtros inválidos antes de consultar. Un máximo de 100.000 cargos evita respuestas ilimitadas; superar el límite devuelve `ACOSTADO_RANGE_TOO_LARGE` y exige reducir el rango, sin truncar totales.
+El detalle utiliza `cantidad`, `valorProducto` y `valorTotal` reportados. La cabecera muestra `totalFacturado` del bloque seleccionado. Se muestran por separado la suma del detalle y su diferencia contra la cabecera, sin reescribir ninguno de esos valores. La clasificación distingue el código `MEDICAMENTOS` de los restantes códigos; no se atribuye severidad clínica ni se valida una clasificación CUPS.
 
-Proxy local:
+Los importes y cantidades ausentes permanecen como **No disponible**. Una cabecera o un detalle incompleto no se sustituye por cero. Los valores negativos y ceros se conservan. Este detalle no se suma nuevamente a la facturación ni a la exposición combinada del informe.
+
+## API local y errores
 
 ```text
-GET /api/v1/pfgp-analytics/acostado/cargos?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99&idContrato=ID
+GET /api/v1/pfgp-analytics/acostado/cargos?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99&idContrato=ID&corteId=CORTE
 ```
 
-El proxy elimina las identidades internas, genera alias temporales `Estancia 0001`, agrega importes por día y tipo y devuelve cabeceras de privacidad y `no-store`. El navegador recibe únicamente fecha civil de orden, descripción, código, cantidades, importes y alias. La credencial permanece en el backend.
+El contrato se selecciona dentro del corte conservado, validando rango y centro. `consultaRecibidaEn` conserva la recepción original del catálogo. Por compatibilidad, una llamada directa sin `corteId` aún consulta `EKLIPSE_BASE_URL` con `inicio`, `final`, `centroId`; el frontend siempre envía el corte. La credencial sigue exclusivamente en el backend.
 
-El endpoint se configura con `EKLIPSE_ACOSTADO_CARGOS_URL`. Vacío, ausente o todavía no desplegado devuelve **503 `ACOSTADO_UNAVAILABLE`**. La interfaz muestra que falta habilitar la consulta por fecha; no muestra cero, datos de ejemplo ni sustituye la respuesta por el censo actual.
+La respuesta local incluye `ingresos[]` con `consecutivoIngreso` real, `nombrePaciente` tomado de `nombreCompletoPaciente`, conciliación y agrupadores por ingreso, y `cargos[]` con `ingresoOrdinal` y clasificación de origen. El nombre se recorta en sus extremos; uno ausente o vacío permanece nulo. Conserva `fuente: acostado`, `fechaCargosValidada: false` y `fecha: null` para cada servicio, además de los importes, el contexto solicitado y la recepción en UTC. El contrato de Acostado utiliza `X-PFGP-Privacy: pacientes-v1` para distinguirlo de las respuestas anteriores sin nombres. Se conserva `Cache-Control: no-store`.
 
-## Incorporación en Eklipse
+- **200:** bloque seleccionado disponible, aunque tenga una lista de registros o servicios explícitamente vacía.
+- **404 `ACOSTADO_NOT_AVAILABLE`:** no llegó el bloque de acostado o no incluye el contrato seleccionado. No equivale a un total confirmado de cero.
+- **409 `DUPLICATE_CONTRACTS`:** hay identificadores contractuales repetidos. No se mezclan bloques.
+- **409 `STALE_REPORT`:** el corte no está en memoria o no coincide con las fechas y centro. Se pide **Actualizar corte**, sin consultas automáticas al origen.
+- **422:** filtros inválidos, rechazados antes de consultar el origen.
+- **503 `SOURCE_AUTH_REQUIRED`:** credencial ausente o rechazada por Eklipse.
+- **502:** fallo de conexión o bloque incompatible; no se muestran errores internos del proveedor ni datos de reemplazo.
 
-1. Copiar los archivos nuevos `src/infrastructure/services/acostado-cargos.service.ts` y `src/presentation/controllers/acostado-cargos.controller.ts` del paquete de integración al módulo `8004/sln/apps/estadistico-pfgp`.
-2. Registrar servicio y controlador en `EstadisticoPFGPModule`. El parche completo `readers-and-module.patch` ya incluye este registro junto a la integración anterior. Si esa integración ya se aplicó, añadir únicamente los dos imports y los dos registros nuevos; no reaplicar el parche entero.
-3. Compilar en el backend completo y comprobar en staging los nombres y tipos físicos, la zona de `SOSFECORD`, anulaciones y cobertura de las estancias. La clasificación `INSUMO_MEDICAMENTO` conserva la ausencia de fila en `SLNSERHOJ` del lector heredado; requiere validar ese significado en el diccionario del origen.
-4. Verificar cargos de antes/después del rango, al final del día, pacientes ya egresados, estancias solapadas y cambios de año. Comparar detalle y totales con una consulta SQL autorizada del mismo contexto.
-5. Tras desplegar el endpoint, establecer su URL en el `.env` del backend local y reiniciarlo. No se requiere configurar URLs ni credenciales en el navegador.
+La variable `EKLIPSE_ACOSTADO_CARGOS_URL` y los componentes NestJS del endpoint adicional fueron retirados. Si quedó esa variable en un entorno anterior, ya no se utiliza. La integración existente de configuración de contratos y sus lectores permanece independiente.
 
-Reversión: vaciar la URL deshabilita esta vista sin cambiar los lectores ni los informes anteriores. Esta entrega no despliega Eklipse ni modifica la base de datos.
+## Verificación
 
-## Comprobaciones disponibles
-
-- Python: rangos dinámicos, día individual, zona Bogotá, extremos del día, conciliación decimal, signos, respuesta vacía, falta de integración, contexto incorrecto y ausencia de identidades.
-- NestJS aislado: filtros antes de SQL, parámetros, predicados temporales históricos, selección sin multiplicación de estancias, importes y límite sin truncamiento. Son pruebas de contrato y consulta generada; no ejecutan SQL Server.
-- Frontend: contrato de respuesta y privacidad; pruebas de navegador con datos exclusivamente sintéticos para fechas, filtros y estados vacío/no disponible.
-
-La validación SQL real y el despliegue remoto permanecen pendientes. Las pruebas sintéticas no acreditan resultados clínicos o financieros del origen productivo.
-
-Comprobación local del 14 de noviembre de 2026: 222 pruebas Python, 66 pruebas de frontend, 16 pruebas aisladas NestJS, 2 escenarios de navegador de Acostado y compilación del frontend aprobados. El parche pasó `git apply --check` y las regresiones de lectores sobre la referencia 7ab7479 ejecutadas en memoria. La suite completa de navegador terminó con 23 de 28 escenarios aprobados; las otras comprobaciones fallan en registro de contratos (opciones deshabilitadas), selectores de proveniencia y expectativas anteriores de fechas/formato monetario. No se alteraron esas expectativas ni los cambios de interfaz ajenos a esta vista.
+Las pruebas usan datos sintéticos para validar selección por contrato e ingreso, rangos arbitrarios, agrupación de origen, filas con IDs repetidos, ausencia de identidades, importes desconocidos y detalles ausentes/vacíos. Las pruebas de navegador comprueban que los botones, filtros y páginas no producen peticiones adicionales, además del aviso temporal, cambio de rango, retorno del foco, móvil y accesibilidad del listado y diálogo. La integración del corte verifica una única llamada al origen aunque cambien sus datos después del catálogo.

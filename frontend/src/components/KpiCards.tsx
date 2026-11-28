@@ -1,26 +1,24 @@
 import { Activity, Coins, Gauge, Layers, Pill, Wallet } from "lucide-react";
 import type { Dashboard, TemporalBasis } from "../api/schema";
-import { amount, count, percent } from "../lib/format";
+import { amount, count, percent, residualAmount } from "../lib/format";
 
 export default function KpiCards({ data, basis }: { data: Dashboard; basis: TemporalBasis }) {
   const k = data.kpisGlobales;
   const f = data.resumenFinanciero;
   const e = data.exposicion;
+  const facturado = data.conciliacionNiveles.contratoAgrupadores.cabecera;
   const reference = data.referenciasTemporales[basis];
   return (
     <>
       <div className="kpi-grid executive-kpis">
         <article className="card kpi kpi-billing">
-          <div className="kpi-label"><Wallet size={17} /><h3>Facturación del contrato</h3><span className="unit">COP</span></div>
-          <strong className="kpi-value">{amount(k.totalFacturadoContrato)}</strong>
-          <div className="billing-caption"><span>Registros de la respuesta consultada</span></div>
-          <span className="kpi-note">{count(k.totalEpisodiosAtendidos)} registros de episodio · {count(data.auditoriaCalidadDatos.totalServiciosAnalizados)} servicios</span>
+          <div className="kpi-label"><Wallet size={17} /><h3>Facturación del contrato</h3></div>
+          <strong className="kpi-value">{amount(facturado)}</strong>
+          <span className="kpi-note">{count(k.totalEpisodiosAtendidos)} episodios · {count(data.auditoriaCalidadDatos.totalServiciosAnalizados)} servicios</span>
         </article>
         <article className="card kpi">
           <div className="kpi-label"><Wallet size={17} /><h3>Presupuesto reportado</h3></div>
           <strong className="kpi-value compact">{amount(f.presupuestoContractualReportado)}</strong>
-          <span className="kpi-caption">Total contratado del origen</span>
-          <span className="kpi-note">Periodicidad pendiente de confirmar</span>
         </article>
         <article className="card kpi">
           <div className="kpi-label"><Gauge size={17} /><h3>Ejecución contractual</h3></div>
@@ -33,8 +31,7 @@ export default function KpiCards({ data, basis }: { data: Dashboard; basis: Temp
         <article className="card kpi">
           <div className="kpi-label"><Layers size={17} /><h3>Valor en acostado</h3></div>
           <strong className="kpi-value compact">{amount(e.totalAcostado)}</strong>
-          <span className="kpi-caption">{count(e.registrosAcostado)} registros reportados</span>
-          <span className="kpi-note">Componente de la misma consulta</span>
+          {e.registrosAcostado != null && <span className="kpi-caption">{count(e.registrosAcostado)} registros de ingreso</span>}
         </article>
         <article className="card kpi">
           <div className="kpi-label"><Wallet size={17} /><h3>Disponibilidad combinada</h3></div>
@@ -48,7 +45,6 @@ export default function KpiCards({ data, basis }: { data: Dashboard; basis: Temp
           <h3>Facturación normalizada · {basis === "dias30" ? "30 días" : "mes calendario"}</h3>
           <strong>{amount(reference?.facturacionNormalizada ?? null)}</strong>
           <p>{reference ? `Facturado / ${count(data.metadata.diasCorteAnalizados)} días consultados × ${count(reference.diasReferencia)} días de referencia.` : data.referenciasTemporales.motivoCalendario}</p>
-          <p>Referencia lineal; no acredita déficit mensual ni cierre contractual.</p>
         </div>
         <div>
           <h3>Presupuestos diferenciados</h3>
@@ -57,22 +53,24 @@ export default function KpiCards({ data, basis }: { data: Dashboard; basis: Temp
             <div><dt>Representación del presupuesto</dt><dd>{percent(f.coberturaLimitesPct)}</dd></div>
             <div><dt>Presupuesto reportado − límites</dt><dd>{amount(f.diferenciaPresupuestos)}</dd></div>
           </dl>
-          <p>La diferencia entre bases no representa dinero perdido.</p>
         </div>
         <div>
-          <h3>Exposición de la consulta</h3>
+          <h3>Facturado y acostado</h3>
           <dl className="financial-facts">
-            <div><dt>Facturado + acostado</dt><dd>{amount(e.totalCombinado)}</dd></div>
-            <div><dt>Disponibilidad reportada</dt><dd>{amount(e.disponibilidadReportada)}</dd></div>
-            <div><dt>Calculada − reportada</dt><dd>{amount(e.diferenciaDisponibilidad)}</dd></div>
+            <div><dt>Facturado</dt><dd>{residualAmount(facturado)}</dd></div>
+            <div><dt>Acostado</dt><dd>{residualAmount(e.totalAcostado)}</dd></div>
+            <div><dt>Total combinado</dt><dd>{residualAmount(e.totalCombinado)}</dd></div>
+            <div><dt>Disponibilidad reportada</dt><dd>{residualAmount(e.disponibilidadReportada)}</dd></div>
+            {e.diferenciaDisponibilidad != null && <div><dt>Diferencia entre disponibilidad calculada y reportada</dt><dd>{residualAmount(e.diferenciaDisponibilidad)}</dd></div>}
           </dl>
-          <p>{e.estado === "solapamiento" ? `${count(e.ingresosCompartidos)} ingresos aparecen en ambos componentes. La suma queda pendiente de conciliación.` : e.estado === "no_disponible" ? "No hay información suficiente para sumar ambos componentes." : "Se asume que facturado y acostado corresponden al mismo corte por llegar en una consulta. El corte histórico del origen está pendiente de confirmar."}</p>
+          {e.estado === "solapamiento" && <p>{e.ingresosCompartidos === 1 ? "1 ingreso figura" : `${count(e.ingresosCompartidos)} ingresos figuran`} tanto en facturado como en acostado. Se omite la suma para evitar el doble conteo.</p>}
+          {e.estado === "no_disponible" && <p>Información insuficiente para calcular el total combinado.</p>}
         </div>
       </div>
       <div className="complementary-kpis">
         <article className="card kpi"><div className="kpi-label"><Coins size={17} /><h3>Recuperación reportada</h3></div><strong>{amount(k.totalRecuperadoCopagos)}</strong><span className="kpi-note">{percent(k.totalFacturadoContrato ? k.tasaRecuperacionPct : null)} del facturado. No acredita recaudo efectivo.</span></article>
-        <article className="card kpi"><div className="kpi-label"><Pill size={17} /><h3>Presión de insumos</h3></div><strong>{percent(k.indicePresionInsumosGlobalPct)}</strong><span className="kpi-note">Sobre el detalle bruto de servicios. Código MEDICAMENTOS.</span></article>
-        <article className="card kpi"><div className="kpi-label"><Activity size={17} /><h3>Participación de EVENTOS</h3></div><strong>{amount(data.auditoriaCalidadDatos.gastoHuerfanoAgrupadorEventos)}</strong><span className="kpi-note">{percent(f.participacionEventosPct)} de la facturación del contrato. Agrupador 1.</span></article>
+        <article className="card kpi"><div className="kpi-label"><Pill size={17} /><h3>Presión de insumos</h3></div><strong>{percent(k.indicePresionInsumosGlobalPct)}</strong><span className="kpi-note">Porcentaje del valor de los servicios que corresponde a insumos y medicamentos.</span></article>
+        <article className="card kpi"><div className="kpi-label"><Activity size={17} /><h3>Participación de EVENTOS</h3></div><strong>{amount(data.auditoriaCalidadDatos.gastoHuerfanoAgrupadorEventos)}</strong><span className="kpi-note">{percent(f.participacionEventosPct)} de la facturación del contrato.</span></article>
       </div>
     </>
   );

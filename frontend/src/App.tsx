@@ -29,8 +29,6 @@ import {
   currentRange,
   count,
   percent,
-  receivedAtBogota,
-  shortDate,
   validRange,
 } from "./lib/format";
 import { exportSummary } from "./lib/export";
@@ -40,7 +38,6 @@ import AuditPanel from "./components/AuditPanel";
 import EpisodesTable from "./components/EpisodesTable";
 import { PatientDrillDownModal } from "./components/PatientDrillDownModal";
 import ContractsPanel from "./components/ContractsPanel";
-import { PfgpSimulator } from "./components/PfgpSimulator";
 import ContractRegistration from "./components/ContractRegistration";
 
 const Charts = lazy(() => import("./components/Charts"));
@@ -99,14 +96,14 @@ export default function App() {
   const [active, setActive] = useState("contratos");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [episode, setEpisode] = useState<Episode | null>(null);
-  const [hasOpenedAcostado, setHasOpenedAcostado] = useState(false);
   const [reviewToken, setReviewToken] = useState(0);
   const [exported, setExported] = useState(false);
   const [basis, setBasis] = useState<TemporalBasis>("dias30");
   const contractsQuery = useContracts(range, !isRegistering);
-  const dashboardQuery = useDashboard(range, selectedId, !isRegistering);
-  const query = selectedId === null ? contractsQuery : dashboardQuery;
-  const data = selectedId === null ? undefined : dashboardQuery.data;
+  const dashboardQuery = useDashboard(range, selectedId, contractsQuery.data?.corteId, !isRegistering && !contractsQuery.isFetching);
+  const query = selectedId === null || contractsQuery.isFetching || contractsQuery.isError ? contractsQuery : dashboardQuery;
+  const data = selectedId === null || contractsQuery.isFetching || contractsQuery.isError ||
+    dashboardQuery.data?.metadata.corteId !== contractsQuery.data?.corteId ? undefined : dashboardQuery.data;
   const reference = data?.referenciasTemporales[basis];
   const navigation = [
     { id: "contratos", name: "Contratos", icon: FileSearch },
@@ -149,7 +146,6 @@ export default function App() {
     return () => observer.disconnect();
   }, [data, selectedId, contractsQuery.data, isRegistering]);
   function openContract(id: number) {
-    setHasOpenedAcostado(false);
     setEpisode(null);
     setReviewToken(0);
     setSelectedId(id);
@@ -157,7 +153,6 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }
   function backToContracts() {
-    setHasOpenedAcostado(false);
     setEpisode(null);
     setSelectedId(null);
     setActive("contratos");
@@ -169,7 +164,6 @@ export default function App() {
       backToContracts();
       return;
     }
-    if (id === "acostado") setHasOpenedAcostado(true);
     setActive(id);
     document.getElementById(id)?.scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -178,9 +172,8 @@ export default function App() {
     });
   }
   function refresh() {
-    setHasOpenedAcostado(false);
     setEpisode(null);
-    void query.refetch();
+    void contractsQuery.refetch();
   }
 
   return (
@@ -312,6 +305,7 @@ export default function App() {
             </div>
             <div className="card filter-card">
               <form
+                aria-labelledby="analysis-period-title"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!validRange(draft.inicio, draft.final)) {
@@ -322,8 +316,7 @@ export default function App() {
                   }
                   setDateError("");
                   setEpisode(null);
-                  if (!dirty) refresh();
-                  else {
+                  if (dirty) {
                     backToContracts();
                     setRange({ ...draft });
                   }
@@ -332,7 +325,7 @@ export default function App() {
                 <div className="filter-caption">
                   <CalendarDays size={20} />
                   <div>
-                    <strong>Período de análisis</strong>
+                    <strong id="analysis-period-title">Período de análisis</strong>
                     <span>Consulta de facturación</span>
                   </div>
                 </div>
@@ -365,7 +358,7 @@ export default function App() {
                     }
                   />
                 </label>
-                <button type="submit" className="button primary">
+                <button type="submit" className="button primary" disabled={!dirty}>
                   <span>{dirty ? "Aplicar período" : "Consultar"}</span>
                   <ArrowRight size={16} />
                 </button>
@@ -376,9 +369,8 @@ export default function App() {
                 </p>
               )}
               {dirty && (
-                <p className="filter-notice">
-                  Hay fechas sin aplicar. El informe y el simulador conservan
-                  el rango solicitado indicado junto a la recepción de la consulta.
+                <p className="filter-notice" role="status">
+                  Hay fechas sin aplicar. Pulsa «Aplicar período» para actualizar el informe.
                 </p>
               )}
             </div>
@@ -387,7 +379,7 @@ export default function App() {
                 ? "Resumen de agrupadores exportado. No incluye episodios."
                 : ""}
             </span>
-            {query.isPending && <Skeleton />}
+            {(query.isPending || contractsQuery.isFetching) && <Skeleton />}
             {query.isError && (
               <div className="card state-card" role="alert">
                 {query.error instanceof DashboardError &&
@@ -443,9 +435,6 @@ export default function App() {
                         {data.metadata.nombreContrato ||
                           "Contrato sin nombre reportado"}
                       </h2>
-                      <p>
-                        {count(data.metadata.diasCorteAnalizados)} días solicitados
-                      </p>
                     </div>
                   </div>
                   <div className="cut-progress">
@@ -478,23 +467,7 @@ export default function App() {
                     <small>{reference ? `Días consultados / ${count(reference.diasReferencia)} · referencia temporal` : "Referencia calendario no disponible"}</small>
                   </div>
                 </div>
-                <div className="query-provenance">
-                  <dl>
-                    <div><dt>Rango solicitado</dt><dd>{shortDate(data.metadata.fechaInicio)} — {shortDate(data.metadata.fechaFinal)}</dd></div>
-                    <div><dt>Consulta recibida</dt><dd><time dateTime={data.metadata.consultaRecibidaEn}>{receivedAtBogota(data.metadata.consultaRecibidaEn)}</time></dd></div>
-                    
-                  </dl>
-                  <p>Las fechas de actualización y corte histórico del origen están pendientes de confirmar.</p>
-                </div>
                 <div className="data-status">
-                  <span>
-                    <span
-                      className={`status-dot ${query.isFetching ? "loading" : ""}`}
-                    />
-                    {query.isFetching
-                      ? "Actualizando · se conserva la consulta anterior"
-                      : "Datos de la respuesta recibida"}
-                  </span>
                   <button
                     className="text-button"
                     disabled={query.isFetching}
@@ -504,7 +477,7 @@ export default function App() {
                       size={13}
                       className={query.isFetching ? "spinning" : ""}
                     />
-                    Actualizar corte
+                    {query.isFetching ? "Actualizando corte…" : "Actualizar corte"}
                   </button>
                 </div>
                 <div className="temporal-toolbar">
@@ -519,7 +492,7 @@ export default function App() {
                       </label>
                     ))}
                   </fieldset>
-                  <p>{data.referenciasTemporales.motivoCalendario ?? "Cambia la referencia de lectura; conserva presupuesto y corte."}</p>
+                  {data.referenciasTemporales.motivoCalendario && <p>{data.referenciasTemporales.motivoCalendario}</p>}
                 </div>
                 <KpiCards data={data} basis={basis} />
               </>
@@ -540,24 +513,13 @@ export default function App() {
                   <Charts data={data} dark={dark} onSelect={setEpisode} basis={basis} />
                 </Suspense>
               </ChartBoundary>
-              <PfgpSimulator
-                key={`simulator-${selectedId}-${range.inicio}-${range.final}-${query.dataUpdatedAt}`}
-                fechaInicio={range.inicio}
-                fechaFinal={range.final}
-                centroId={99}
-                idContrato={data.metadata.idContrato}
-                codigoContrato={data.metadata.codigoContrato}
-                revision={data.metadata.revision}
-                onRefresh={refresh}
-              />
               <section id="acostado" className="section-anchor" aria-labelledby="acostado-title">
                 <Suspense fallback={<p role="status">Preparando la vista de Acostado…</p>}>
                   <AcostadoPanel
-                    key={`acostado-${selectedId}-${range.inicio}-${range.final}-${query.dataUpdatedAt}`}
+                    key={`acostado-${selectedId}-${data.metadata.corteId}`}
                     range={range}
                     idContrato={data.metadata.idContrato}
-                    enabled={hasOpenedAcostado}
-                    dark={dark}
+                    corteId={data.metadata.corteId}
                   />
                 </Suspense>
               </section>
@@ -581,45 +543,22 @@ export default function App() {
                 </summary>
                 <div>
                   <p>
-                    Los importes se presentan en COP según el contrato de esta
-                    interfaz. Se muestran los valores reportados, sin descontar
-                    repeticiones detectadas. Un valor nulo se identifica como no
-                    disponible; un cero puede provenir de los valores por
-                    defecto del motor y requiere revisar cobertura.
+                    Los importes se expresan en pesos colombianos (COP). Los totales
+                    incluyen los registros repetidos. Puedes revisarlos en Auditoría de datos.
                   </p>
                   <p>
                     La facturación normalizada divide el facturado entre los días
                     consultados y lo multiplica por 30 o por los días del mes.
                     La referencia calendario solo está disponible dentro de un
-                    mismo mes. No se confirma aún la periodicidad del presupuesto;
-                    estos valores no acreditan déficit mensual ni cierre contractual.
+                    mismo mes.
                   </p>
                   <p>
-                    Los ID repetidos son señales de revisión, no evidencia de
-                    fraude. El valor de servicios en cero no acredita lucro
-                    cesante. La recuperación no acredita recaudo efectivo y su
-                    clasificación como copago requiere validación. EVENTOS se
-                    identifica en el motor por el agrupador 1; su gasto no
-                    prueba ausencia de techo.
+                    La recuperación corresponde al importe registrado en el contrato.
+                    Para comprobar el recaudo efectivo, consulta los registros de pago.
                   </p>
                   <p>
-                    El backend clasifica insumos por el código literal
-                    MEDICAMENTOS; la clasificación del resto como
-                    procedimiento/CUPS no está validada. El Pareto utiliza el
-                    total bruto de todos los servicios antes de limitar la lista.
-                    La concentración usa cabeceras de episodios. Los alias ocultan
-                    identificadores directos; los datos financieros por episodio
-                    siguen siendo información de uso restringido. Esta versión
-                    está destinada al equipo local.
-                  </p>
-                  <p>
-                    No se conoce la fecha de actualización del origen. La fecha y
-                    hora visibles corresponden a la recepción registrada por el backend,
-                    expresada en la zona horaria de Bogotá. El
-                    listado muestra los contratos retornados para el período.
-                    Cada detalle consulta explícitamente el contrato
-                    seleccionado; sus indicadores no combinan contratos
-                    distintos.
+                    El Pareto compara cada servicio con el valor bruto de todos los
+                    servicios. La concentración compara el facturado de los episodios.
                   </p>
                 </div>
               </details>
@@ -636,7 +575,7 @@ export default function App() {
       </div>
       {!isRegistering && episode && data && !query.isError && (
         <PatientDrillDownModal
-          key={`${selectedId}-${episode.consecutivoIngreso}-${data.metadata.revision}`}
+          key={`${selectedId}-${episode.consecutivoIngreso}-${data.metadata.corteId}`}
           consecutivoIngreso={episode.consecutivoIngreso}
           onClose={() => setEpisode(null)}
           fechaInicio={range.inicio}
@@ -644,6 +583,7 @@ export default function App() {
           centroId={99}
           idContrato={data.metadata.idContrato}
           revision={data.metadata.revision}
+          corteId={data.metadata.corteId}
         />
       )}
     </div>

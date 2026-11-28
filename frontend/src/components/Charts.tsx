@@ -13,7 +13,7 @@ import { SVGRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
 import type { Dashboard, Episode, TemporalBasis } from "../api/schema";
 import { amount, count, percent, shortMoney } from "../lib/format";
-import { outlierIds, pareto } from "../lib/analytics";
+import { groupKey, outlierIds, pareto } from "../lib/analytics";
 
 echarts.use([
   BarChart,
@@ -155,6 +155,7 @@ export default function Charts({
       g.cmeRealPromedio > g.cmeContratado,
   ).length;
   const outliers = useMemo(() => outlierIds(data.episodios), [data.episodios]);
+  const observations = useMemo(() => new Map(groups.map(g => [groupKey(g), g.cantidadObservaciones])), [groups]);
   const costs = useMemo(() => pareto(data.paretoCostos, data.paretoUniverso), [data.paretoCostos, data.paretoUniverso]);
   const axis = {
     axisLine: { show: false },
@@ -454,7 +455,7 @@ export default function Charts({
           <h2>Las señales detrás de las cifras</h2>
         </div>
         <span className="section-meta">
-          {count(groups.length)} agrupadores · valores en COP
+          {count(groups.length)} agrupadores
         </span>
       </div>
       <div className="charts-grid">
@@ -465,7 +466,7 @@ export default function Charts({
               ? `${ahead} agrupador${ahead === 1 ? "" : "es"} supera${ahead === 1 ? "" : "n"} el ritmo de referencia`
               : "La ejecución frente al ritmo del corte"
           }
-          note={`Línea discontinua: días consultados / referencia ${basis === "dias30" ? "de 30 días" : "calendario"}: ${percent(reference?.avanceReferenciaPct ?? null)}. Línea continua: límite 100 %. La periodicidad presupuestal está pendiente de confirmar.`}
+          note={`La línea discontinua marca el avance sobre la referencia ${basis === "dias30" ? "de 30 días" : "del mes calendario"} (${percent(reference?.avanceReferenciaPct ?? null)}). La línea continua marca el 100 % del presupuesto.`}
           option={execution}
           empty={!groups.length}
           height={Math.max(290, groups.length * 35 + 60)}
@@ -481,7 +482,7 @@ export default function Charts({
             </thead>
             <tbody>
               {groups.map((g) => (
-                <tr key={g.idAgrupador}>
+                <tr key={groupKey(g)}>
                   <td>{g.nombre}</td>
                   <td>{amount(g.totalFacturado)}</td>
                   <td>{amount(g.limitePresupuestal)}</td>
@@ -498,7 +499,7 @@ export default function Charts({
         <ChartCard
           label="02 · COSTO MEDIO POR EVENTO"
           title={`${aboveCme} agrupador${aboveCme === 1 ? "" : "es"} por encima del CME contratado`}
-          note="CME real = facturado / registros JSON. La tabla incluye mediana, percentil 90 y tamaño de muestra por agrupador. Comparación financiera; no es severidad clínica."
+          note="El costo medio por evento se calcula dividiendo el facturado del agrupador entre sus episodios registrados."
           option={cme}
           empty={!groups.length}
         >
@@ -515,7 +516,7 @@ export default function Charts({
             </thead>
             <tbody>
               {groups.map((g) => (
-                <tr key={g.idAgrupador}>
+                <tr key={groupKey(g)}>
                   <td>{g.nombre}</td>
                   <td>{amount(g.cmeContratado)}</td>
                   <td>
@@ -538,7 +539,7 @@ export default function Charts({
               ? `${outliers.size} episodio${outliers.size === 1 ? "" : "s"} con facturación atípica`
               : "Cómo se distribuye la facturación por estancia"
           }
-          note="Atípico dentro de su agrupador: facturado > Q3 + 1,5 × IQR (mínimo 4 observaciones). Estancia es el valor reportado, no una duración clínica final validada. Selecciona un punto o usa la tabla para abrir el detalle."
+          note="Atípico dentro de su agrupador: facturado > Q3 + 1,5 × IQR (mínimo 4 observaciones). Los días de estancia corresponden al valor registrado en el episodio. Selecciona un punto o usa la tabla para abrir el detalle."
           option={scatter}
           empty={!data.episodios.length}
           onClick={(p) => {
@@ -566,7 +567,7 @@ export default function Charts({
                       {e.paciente}
                     </button>
                   </td>
-                  <td>{e.agrupador}<span className="cell-secondary">{count(groups.find((g) => g.idAgrupador === e.idAgrupador)?.cantidadObservaciones ?? 0)} observaciones</span></td>
+                  <td>{e.agrupador}<span className="cell-secondary">{count(observations.get(groupKey(e)) ?? 0)} observaciones</span></td>
                   <td>{count(e.diasEstancia)}</td>
                   <td>{amount(e.totalFacturadoCabecera)}</td>
                   <td>
@@ -615,10 +616,10 @@ export default function Charts({
           </table>
         </ChartCard>
         <ChartCard label="05 · CAUSAS DE DESVIACIÓN" title="Volumen, valor por evento y base presupuestal"
-          note="Volumen = (eventos reales − contratados) × CME contratado. Valor = facturado − eventos reales × CME. Base = eventos contratados × CME − límite. La suma explica facturado − límite; no acredita severidad clínica."
+          note="Volumen = (eventos reales − contratados) × CME contratado. Valor = facturado − eventos reales × CME. Base = eventos contratados × CME − límite. La suma de los tres efectos equivale a la diferencia entre el facturado y el límite."
           option={drivers} empty={!driverGroups.length} height={Math.max(290, driverGroups.length * 35 + 80)}>
           <table><thead><tr><th>Agrupador</th><th>Efecto volumen COP</th><th>Efecto valor COP</th><th>Diferencia de base COP</th><th>Facturado − límite COP</th></tr></thead>
-            <tbody>{groups.map((g) => <tr key={g.idAgrupador}><td>{g.nombre}</td><td>{amount(g.efectoVolumen)}</td><td>{amount(g.efectoValor)}</td><td>{amount(g.diferenciaPresupuestoImplicito)}</td><td>{amount(g.totalFacturado == null || g.limitePresupuestal == null ? null : g.totalFacturado - g.limitePresupuestal)}</td></tr>)}</tbody>
+            <tbody>{groups.map((g) => <tr key={groupKey(g)}><td>{g.nombre}</td><td>{amount(g.efectoVolumen)}</td><td>{amount(g.efectoValor)}</td><td>{amount(g.diferenciaPresupuestoImplicito)}</td><td>{amount(g.totalFacturado == null || g.limitePresupuestal == null ? null : g.totalFacturado - g.limitePresupuestal)}</td></tr>)}</tbody>
           </table>
         </ChartCard>
         <ChartCard label="06 · CONCENTRACIÓN DE FACTURACIÓN" title="Qué parte se concentra en pocos episodios"

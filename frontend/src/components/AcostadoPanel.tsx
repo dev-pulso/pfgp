@@ -1,115 +1,83 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BedDouble, ChevronLeft, ChevronRight, RefreshCw, Search, TriangleAlert } from "lucide-react";
-import ReactEChartsCore from "echarts-for-react/esm/core";
-import * as echarts from "echarts/core";
-import { BarChart } from "echarts/charts";
-import { AriaComponent, GridComponent, TooltipComponent } from "echarts/components";
-import { SVGRenderer } from "echarts/renderers";
 import { AcostadoError, fetchAcostado } from "../api/acostado";
 import type { DateRange } from "../api/schema";
-import { count, receivedAtBogota, residualAmount, shortDate, shortMoney } from "../lib/format";
+import { admissionLabel, count, residualAmount } from "../lib/format";
+import AcostadoDetailModal from "./AcostadoDetailModal";
 
-echarts.use([BarChart, AriaComponent, GridComponent, TooltipComponent, SVGRenderer]);
 const pageSize = 20;
-const quantity = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 4 });
-const unitPrice = (value: number) => `$ ${quantity.format(value)}`;
 
-export default function AcostadoPanel({ range, idContrato, enabled, dark }: {
-  range: DateRange; idContrato: number; enabled: boolean; dark: boolean;
+export default function AcostadoPanel({ range, idContrato, corteId }: {
+  range: DateRange; idContrato: number; corteId: string;
 }) {
   const [search, setSearch] = useState("");
-  const [type, setType] = useState("TODOS");
-  const [sort, setSort] = useState<"fecha" | "valor">("fecha");
+  const [sort, setSort] = useState("origen");
   const [page, setPage] = useState(1);
-  const [dailyPage, setDailyPage] = useState(1);
+  const [selectedOrdinal, setSelectedOrdinal] = useState<number | null>(null);
   const query = useQuery({
-    queryKey: ["pfgp-acostado", 99, range.inicio, range.final, idContrato],
-    queryFn: ({ signal }) => fetchAcostado(range, idContrato, signal),
-    enabled, retry: false, staleTime: Infinity, gcTime: 0,
+    queryKey: ["pfgp-acostado", "ingresos-pacientes", 99, range.inicio, range.final, idContrato, corteId],
+    queryFn: ({ signal }) => fetchAcostado(range, idContrato, signal, corteId),
+    retry: false, staleTime: Infinity, gcTime: 0,
     refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const data = query.isError || query.isFetching ? undefined : query.data;
   const rows = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("es");
-    return (data?.cargos ?? []).filter(c => (type === "TODOS" || c.tipo === type) &&
-      `${c.episodio} ${c.nombre} ${c.codigo} ${c.fecha}`.toLocaleLowerCase("es").includes(term))
-      .sort((a, b) => sort === "valor" ? b.valorTotal - a.valorTotal || a.ordinal - b.ordinal : b.fecha.localeCompare(a.fecha) || a.ordinal - b.ordinal);
-  }, [data, search, type, sort]);
+    const matched = new Set(data?.cargos.filter(c => `${c.nombre} ${c.codigo} ${c.nombreAgrupador ?? ""}`.toLocaleLowerCase("es").includes(term)).map(c => c.ingresoOrdinal));
+    return (data?.ingresos ?? []).filter(record => !term || `${admissionLabel(record.consecutivoIngreso)} ${record.nombrePaciente ?? ""}`.toLocaleLowerCase("es").includes(term) || matched.has(record.ordinal))
+      .sort((a, b) => sort === "valor"
+        ? (b.valorReportado ?? -Infinity) - (a.valorReportado ?? -Infinity) || a.ordinal - b.ordinal
+        : a.ordinal - b.ordinal);
+  }, [data, search, sort]);
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const activePage = Math.min(page, pages);
-  const dailyPages = Math.max(1, Math.ceil((data?.diario.length ?? 0) / pageSize));
-  const activeDailyPage = Math.min(dailyPage, dailyPages);
+  const selected = data?.ingresos.find(record => record.ordinal === selectedOrdinal);
 
   return <div className="acostado-panel">
-    <div className="section-heading">
-      <div><span className="eyebrow">CARGOS DURANTE LA ESTANCIA</span><h2 id="acostado-title">Acostado · cargos del período</h2></div>
-      <button className="button secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>
-        <RefreshCw size={16} className={query.isFetching ? "spinning" : ""} />
-        {data ? "Actualizar cargos" : "Consultar cargos"}
-      </button>
-    </div>
-    <div className="acostado-provenance">
-      <dl><div><dt>Rango solicitado</dt><dd>{shortDate(range.inicio)} — {shortDate(range.final)}</dd></div>
-        <div><dt>Consulta recibida</dt><dd>{receivedAtBogota(data?.consultaRecibidaEn)}</dd></div></dl>
-      <p>Fecha de orden del cargo, hora de Bogotá. Incluye ambos días completos y cargos de estancias que ya finalizaron. Los cargos pueden estar facturados actualmente; este total no equivale a pendiente por facturar y no se suma a la facturación del contrato.</p>
-    </div>
-    {query.isFetching && <div className="card state-card" role="status"><RefreshCw className="spinning" size={28} /><p>Consultando los cargos del período seleccionado…</p></div>}
-    {query.isError && <div className="card state-card" role="alert"><TriangleAlert size={28} />
-      <h3>{query.error instanceof AcostadoError && query.error.code === "ACOSTADO_UNAVAILABLE" ? "Consulta por fecha pendiente de habilitar" : "No pudimos consultar Acostado"}</h3>
-      <p>{query.error instanceof AcostadoError ? query.error.message : "Ocurrió un error. Vuelve a consultar."}</p>
-    </div>}
-    {!query.isFetching && !query.isError && !data && <div className="card state-card"><BedDouble size={28} /><p>Consulta los cargos para conocer qué se generó durante las fechas aplicadas al informe.</p></div>}
+    <div className="section-heading"><div><span className="eyebrow">INGRESOS Y SERVICIOS DEL CORTE</span><h2 id="acostado-title">Acostado · detalle por ingreso</h2></div></div>
+    {data && data.totalCargos > 0 && <p className="acostado-date-warning" role="note">Los cargos de acostado no tienen fecha de servicio informada y pueden corresponder a otro período.</p>}
+    {query.isFetching && <div className="card state-card" role="status"><RefreshCw className="spinning" size={28} /><p>Cargando los ingresos del corte de acostado…</p></div>}
+    {query.isError && <div className="card state-card" role="alert"><TriangleAlert size={28} /><h3>{query.error instanceof AcostadoError && query.error.code === "ACOSTADO_NOT_AVAILABLE" ? "Acostado no disponible" : "No pudimos consultar Acostado"}</h3><p>{query.error instanceof AcostadoError ? query.error.message : "Ocurrió un error. Pulsa Actualizar corte para volver a intentar."}</p></div>}
     {data && <>
-      <div className="acostado-kpis" aria-label="Resumen de cargos del período">
-        <article className="card"><h3>Valor de los cargos</h3><strong>{residualAmount(data.valorTotal)}</strong><p>Cargos: {count(data.totalCargos)} · Registros de ingreso: {count(data.registrosIngreso)}</p></article>
-        <article className="card"><h3>Insumos y medicamentos</h3><strong>{residualAmount(data.valorInsumosMedicamentos)}</strong><p>Según la clasificación del origen</p></article>
-        <article className="card"><h3>Servicios</h3><strong>{residualAmount(data.valorServicios)}</strong><p>Clasificados como servicio en el origen</p></article>
+      <div className="acostado-kpis" aria-label="Resumen de acostado">
+        <article className="card"><h3>Acostado reportado</h3><strong>{residualAmount(data.valorTotal)}</strong><p>Servicios: {count(data.totalCargos)} · Registros de ingreso: {count(data.registrosIngreso)}</p></article>
+        <article className="card"><h3>Insumos y medicamentos</h3><strong>{residualAmount(data.valorInsumosMedicamentos)}</strong></article>
+        <article className="card"><h3>Otros servicios</h3><strong>{residualAmount(data.valorServicios)}</strong></article>
       </div>
-      <p className="acostado-note">{count(data.cargosEnCero)} cargos en cero · {count(data.cargosNegativos)} cargos negativos. Los ajustes se conservan con su signo. Los alias identifican registros únicamente dentro de esta consulta.</p>
-      {data.totalCargos === 0 ? <div className="card state-card" role="status"><BedDouble size={28} /><h3>Sin cargos en este período</h3><p>El origen confirmó una consulta sin cargos para este contrato y rango.</p></div> : <>
-        <article className="card chart-card">
-          <div className="chart-head"><span className="eyebrow">EVOLUCIÓN DIARIA</span><h3>Cargos por día con actividad</h3></div>
-          <ReactEChartsCore echarts={echarts} notMerge opts={{ renderer: "svg" }} style={{ height: 280 }} option={{
-            animation: false, aria: { enabled: true, label: { description: "Valor de los cargos por fecha de orden. Desglose completo en Ver importes diarios." } },
-            grid: { top: 20, left: 20, right: 20, bottom: 30, containLabel: true },
-            tooltip: { trigger: "axis", confine: true, renderMode: "richText", valueFormatter: (value: unknown) => residualAmount(Number(value)) },
-            xAxis: { type: "category", data: data.diario.map(d => d.fecha), axisLabel: { color: dark ? "#b6b6c0" : "#62626d" } },
-            yAxis: { type: "value", axisLabel: { formatter: shortMoney, color: dark ? "#b6b6c0" : "#62626d" }, splitLine: { lineStyle: { color: dark ? "#33333a" : "#ececf0" } } },
-            series: [{ type: "bar", name: "Valor COP", data: data.diario.map(d => d.valorTotal), itemStyle: { color: dark ? "#57a8ff" : "#0066cc" }, barMaxWidth: 32 }],
-          }} />
-          <details className="chart-data"><summary>Ver importes diarios</summary>
-            <div className="table-scroll"><table><caption className="sr-only">Importes por fecha de orden</caption>
-              <thead><tr><th>Fecha de orden</th><th>Cargos</th><th>Valor COP</th></tr></thead>
-              <tbody>{data.diario.slice((activeDailyPage - 1) * pageSize, activeDailyPage * pageSize).map(d => <tr key={d.fecha}><td>{shortDate(d.fecha)}</td><td>{count(d.cargos)}</td><td>{residualAmount(d.valorTotal)}</td></tr>)}</tbody>
-            </table></div>
-            <div className="pagination"><button className="row-action" aria-label="Días anteriores" disabled={activeDailyPage === 1} onClick={() => setDailyPage(activeDailyPage - 1)}><ChevronLeft size={18} /></button>
-              <span>Página {activeDailyPage} de {dailyPages}</span><button className="row-action" aria-label="Días siguientes" disabled={activeDailyPage === dailyPages} onClick={() => setDailyPage(activeDailyPage + 1)}><ChevronRight size={18} /></button></div>
-          </details>
-        </article>
-        <div className="card acostado-detail">
-          <h3>Detalle de cargos</h3>
+      <p className="acostado-note">Suma del detalle: {residualAmount(data.sumaServicios)} · Detalle − cabecera del contrato: {residualAmount(data.diferenciaCabecera)}. Los totales incluyen los servicios repetidos.</p>
+      <p className="acostado-note">{count(data.cargosEnCero)} servicios en cero · {count(data.cargosNegativos)} negativos · {count(data.cargosSinImporte)} sin importe · {count(data.registrosSinDetalle)} ingresos sin detalle.</p>
+      {data.ingresos.length === 0 ? <div className="card state-card" role="status"><BedDouble size={28} /><h3>Sin ingresos en acostado</h3></div>
+        : <div className="card acostado-detail">
+          <h3>Ingresos en acostado</h3>
           <div className="table-toolbar acostado-filters">
-            <label className="search-field"><Search size={16} /><input type="search" aria-label="Buscar cargo, servicio o alias" placeholder="Buscar cargo, servicio o alias" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
-            <label>Tipo <select aria-label="Tipo de cargo" value={type} onChange={e => { setType(e.target.value); setPage(1); }}><option value="TODOS">Todos</option><option value="INSUMO_MEDICAMENTO">Insumos y medicamentos</option><option value="SERVICIO">Servicios</option></select></label>
-            <label>Orden <select aria-label="Orden de cargos" value={sort} onChange={e => { setSort(e.target.value as typeof sort); setPage(1); }}><option value="fecha">Fecha más reciente</option><option value="valor">Mayor valor</option></select></label>
-            <span className="section-meta" aria-live="polite">{count(rows.length)} de {count(data.totalCargos)} cargos</span>
+            <label className="search-field"><Search size={16} /><input type="search" aria-label="Buscar ingreso, paciente, servicio o agrupador" placeholder="Buscar ingreso, paciente o servicio" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
+            <label>Orden <select aria-label="Orden de ingresos" value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}><option value="origen">Orden recibido</option><option value="valor">Mayor valor reportado</option></select></label>
+            <span className="section-meta" aria-live="polite">{count(rows.length)} de {count(data.registrosIngreso)} ingresos</span>
           </div>
-          <div className="table-scroll" role="region" aria-label="Detalle de cargos de Acostado" tabIndex={0}>
-            <table className="acostado-table"><caption className="sr-only">Cargos por fecha de orden, importes en COP</caption>
-              <thead><tr><th>Cargo / alias</th><th>Fecha de orden</th><th>Servicio o insumo</th><th>Cantidad</th><th>Valor unitario</th><th>Valor total</th></tr></thead>
-              <tbody>{rows.slice((activePage - 1) * pageSize, activePage * pageSize).map(c => <tr key={c.ordinal}>
-                <td>Cargo {String(c.ordinal).padStart(4, "0")}<span className="cell-secondary">{c.episodio}</span></td>
-                <td>{shortDate(c.fecha)}</td><td>{c.nombre || "Sin descripción"}<span className="cell-secondary">{c.codigo} · {c.tipo === "SERVICIO" ? "Servicio" : "Insumo / medicamento"}</span></td>
-                <td>{quantity.format(c.cantidad)}</td><td className="money-cell">{unitPrice(c.valorUnitario)}</td><td className="money-cell">{residualAmount(c.valorTotal)}</td>
+          <div className="table-scroll" role="region" aria-label="Ingresos de Acostado" tabIndex={0}>
+            <table className="acostado-ingresos-table"><caption className="sr-only">Ingresos de acostado y conciliación con sus servicios. Importes en COP.</caption>
+              <thead><tr><th scope="col">Ingreso / paciente</th><th scope="col">Estancia reportada</th><th scope="col">Valor reportado</th><th scope="col">Suma de servicios</th><th scope="col">Diferencia</th><th scope="col">Servicios</th><th scope="col">Acciones</th></tr></thead>
+              <tbody>{rows.slice((activePage - 1) * pageSize, activePage * pageSize).map(record => <tr key={record.ordinal}>
+                <th scope="row">{admissionLabel(record.consecutivoIngreso)}<span className="cell-secondary">{record.nombrePaciente ?? "Nombre no informado"}</span></th><td>{record.diasEstancia == null ? "No disponible" : `${count(record.diasEstancia)} días`}</td><td className="money-cell">{residualAmount(record.valorReportado)}</td><td className="money-cell">{residualAmount(record.sumaServicios)}</td><td className="money-cell">{residualAmount(record.diferenciaCabecera)}</td><td>{record.detalleDisponible ? count(record.totalCargos) : "Sin detalle"}</td>
+                <td>
+                  <button
+                    className="button secondary"
+                    aria-label={`Ver detalle del ingreso ${record.consecutivoIngreso ?? "no informado"}`}
+                    aria-haspopup="dialog"
+                    onClick={() => setSelectedOrdinal(record.ordinal)}
+                  >
+                    Ver detalle
+                  </button>
+                </td>
               </tr>)}</tbody>
             </table>
           </div>
-          {rows.length === 0 && <p className="acostado-note" role="status">No hay cargos que coincidan con los filtros.</p>}
-          <div className="pagination"><button className="row-action" aria-label="Cargos anteriores" disabled={activePage === 1} onClick={() => setPage(activePage - 1)}><ChevronLeft size={18} /></button>
-            <span aria-live="polite">Página {activePage} de {pages}</span><button className="row-action" aria-label="Cargos siguientes" disabled={activePage === pages} onClick={() => setPage(activePage + 1)}><ChevronRight size={18} /></button></div>
-        </div>
-      </>}
+          {rows.length === 0 && <p className="acostado-note" role="status">No hay ingresos que coincidan con la búsqueda.</p>}
+          <p className="acostado-note">Diferencia = suma de servicios − valor reportado por ingreso.</p>
+          <div className="pagination"><button className="row-action" aria-label="Ingresos anteriores" disabled={activePage === 1} onClick={() => setPage(activePage - 1)}><ChevronLeft size={18} /></button><span aria-live="polite">Página {activePage} de {pages}</span><button className="row-action" aria-label="Ingresos siguientes" disabled={activePage === pages} onClick={() => setPage(activePage + 1)}><ChevronRight size={18} /></button></div>
+        </div>}
     </>}
+    {data && selected && <AcostadoDetailModal key={`${corteId}-${selected.ordinal}`} ingreso={selected} cargos={data.cargos.filter(cargo => cargo.ingresoOrdinal === selected.ordinal)} onClose={() => setSelectedOrdinal(null)} />}
   </div>;
 }

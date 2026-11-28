@@ -1,14 +1,16 @@
 # Dashboard ejecutivo PFGP · Metodología
 
+La interfaz actual se centra en facturación, acostado y detalle de servicios.
+
 Actualizado el **5 de noviembre de 2026**. La aplicación consulta Eklipse por rango y contrato, con centro 99. El archivo local analizado sirve para comprobar agregados; no es un respaldo de la aplicación ni un fixture de pruebas.
 
-El usuario confirmó que `centroId=99` es obligatorio para todas las consultas: catálogo, dashboard, detalle de episodios y simulador. El centro es fijo; el backend rechaza cualquier otro valor antes de consultar el origen.
+El usuario confirmó que `centroId=99` es obligatorio para todas las consultas: catálogo, dashboard, acostado y detalle de episodios. El centro es fijo; el backend rechaza cualquier otro valor antes de consultar el origen.
 
 ## Identificación de la consulta
 
-El catálogo y el detalle muestran el **rango solicitado**, el centro fijo 99 y la **consulta recibida**. `consultaRecibidaEn` identifica el momento en que el backend recibió la respuesta del proveedor, en ISO UTC; la interfaz lo presenta en `America/Bogota` (UTC−5). No es la fecha de corte histórico ni la fecha de actualización del origen, que siguen pendientes de confirmar. Repetir inicio/final en metadatos no demuestra qué fechas aplicó efectivamente el proveedor.
+El catálogo y el detalle comparten el selector **Período de análisis**, donde se muestran las fechas inicial y final. El resumen CSV incluye el rango solicitado y la hora de recepción de la consulta en UTC (`consultaRecibidaEn`).
 
-Editar fechas sin pulsar **Aplicar período** mantiene el contexto y los datos del informe abierto. Cambiar la referencia de 30 días/calendario tampoco modifica la recepción ni la revisión. El catálogo y el detalle tienen recepciones independientes porque se consultan por separado. El simulador identifica el contrato por su código público; el ID interno continúa siendo el parámetro de transporte.
+Editar fechas sin pulsar **Aplicar período** mantiene el contexto y los datos del informe abierto. Cambiar la referencia de 30 días/calendario tampoco modifica la recepción ni la revisión. El catálogo, el contrato, acostado y los servicios comparten el corte inicial mediante `corteId`; aplicar otras fechas o pulsar **Actualizar corte** obtiene una nueva respuesta de Eklipse.
 
 El resumen presenta juntos registros de episodio y cantidad de servicios. Esta distinción permite reconocer que un conteo de episodios estable no garantiza que el detalle de facturación permanezca igual.
 
@@ -95,19 +97,11 @@ Se utilizan 30 días o los 28, 29, 30 o 31 días reales del mes. La opción inic
 
 Concentración y Pareto omiten porcentajes cuando existen importes negativos o el denominador no es válido. La clasificación medicamentos/insumos sigue el código literal `MEDICAMENTOS`; requiere catálogo de negocio para una clasificación más precisa. Los demás códigos mantienen la etiqueta provisional procedimiento/CUPS.
 
-## Simulador de exclusiones
-
-Las reglas actuales buscan nombres de insumos bajo `MEDICAMENTOS` en agrupadores con límite positivo distintos de EVENTOS. Los interruptores permiten excluir terapia VAC, insumos laparoscópicos y mallas/slings; una fila coincidente con varias reglas se considera una sola vez.
-
-El traslado que afecta la ejecución utiliza **cantidad × valorEntidad**. La porción paciente y el valor bruto se informan aparte. Siempre debe cumplirse `original = remanente + traslado` sobre la base entidad. La simulación no modifica la facturación del origen ni representa por sí sola ahorro o ingreso adicional confirmado.
-
-Se requiere la revisión del informe abierto. Si cambia el corte, el servidor devuelve 409. Si faltan cantidades o importes necesarios, o el traslado supera la cabecera del agrupador, responde 422 con código `SCENARIO_NOT_CALCULABLE`. No se sustituye el neto por bruto y no se recortan remanentes negativos a cero.
-
 ## Interfaz, privacidad y exportación
 
-El catálogo conserva búsqueda, orden y paginación. El detalle incluye resumen ejecutivo, referencias temporales, seis gráficos con tablas alternativas, auditoría, simulador y episodios. El diálogo de servicios conserva filtros, búsqueda, paginación, Escape y retorno del foco.
+El catálogo conserva búsqueda, orden y paginación. El detalle incluye resumen ejecutivo, referencias temporales, seis gráficos con tablas alternativas, acostado, auditoría y episodios. El diálogo de servicios conserva filtros, búsqueda, paginación, Escape y retorno del foco.
 
-Los episodios mantienen alias temporales, ordinales locales y fechas individuales suprimidas. La revisión cubre el contrato elegido, `acostado` y el rango; el selector temporal no la altera. La lista y el detalle son consultas independientes, por lo que pueden corresponder a extracciones diferentes.
+Los episodios mantienen alias temporales, ordinales locales y fechas individuales suprimidas. La revisión cubre el contrato elegido, `acostado` y el rango; el selector temporal no la altera. La lista y el detalle reutilizan la respuesta del corte conservado.
 
 El CSV contiene métricas agregadas, presupuesto reportado, referencia temporal, centro, recepción UTC y revisión del informe. Incluye conteos de episodios y servicios, balances entre niveles y estados, sin identidades ni fechas individuales. Si no hay agrupadores, conserva una fila de contexto contractual con los campos de agrupador vacíos. El rango se identifica como solicitado y conserva el aviso de que las fechas efectivas del origen no están confirmadas. Los valores ausentes se distinguen de cero. El tema es la única preferencia persistida localmente.
 
@@ -121,7 +115,7 @@ La ampliación actual completó **108 pruebas de backend, 31 unitarias de fronte
 
 La revisión manual del navegador sobre datos sintéticos verificó rango solicitado, recepción UTC convertida a Bogotá, centro 99, fechas en borrador, selector temporal sin nuevas consultas, diferencias opuestas por agrupador, bases ausentes, exportación y código público del contrato. El caso con +$100 y −$100 mantuvo dos diferencias y $200 absolutos aunque contrato y episodios conciliaran; los nulos se mostraron como N/D. En móvil de 390 px las tablas conservaron desplazamiento interno sin desbordamiento global.
 
-También se verificaron modo oscuro, apertura/cierre de servicios del episodio sintético 0001 y simulación sin exclusiones, con original y remanente de $1.200.000 y traslado cero. Las ocho solicitudes observadas entre catálogo, dashboard, episodio y simulador utilizaron centro 99. Estas comprobaciones emplearon mocks, no la interfaz del origen.
+También se verificaron modo oscuro y apertura/cierre de servicios del episodio sintético 0001. Las solicitudes analíticas observadas utilizaron centro 99. Estas comprobaciones emplearon mocks, no la interfaz del origen.
 
 La suite ampliada contiene **20 escenarios de navegador escritos; no se ejecutó el runner en esta fase**. La comprobación manual actual no sustituye una ejecución automatizada completa ni una nueva revisión Axe. El README conserva los detalles de validación y las rutas de capturas sintéticas.
 

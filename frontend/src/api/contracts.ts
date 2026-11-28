@@ -66,7 +66,7 @@ export class ContractRegistrationError extends Error {
     super(message);
   }
 }
-const uncertain = () => new ContractRegistrationError("unconfirmed", "CONTRACT_WRITE_UNCONFIRMED", "No se pudo confirmar el resultado de la escritura. Comprueba el estado del contrato antes de considerar otro envío.");
+const uncertain = () => new ContractRegistrationError("unconfirmed", "CONTRACT_WRITE_UNCONFIRMED", "Comprueba el estado del contrato antes de volver a guardar la configuración.");
 
 async function requestRegistration(path: string, options: RequestInit, writing = false) {
   const base = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
@@ -84,16 +84,16 @@ async function requestRegistration(path: string, options: RequestInit, writing =
   let body: unknown;
   try { body = await response.json(); } catch {
     if (writing) throw uncertain();
-    throw new ContractRegistrationError("invalid_options", "INVALID_OPTIONS", "El origen no devolvió opciones válidas para configurar el contrato.");
+    throw new ContractRegistrationError("invalid_options", "INVALID_OPTIONS", "No pudimos cargar las opciones del contrato. Vuelve a consultarlas.");
   }
   if (!response.ok) {
     const parsed = z.object({ detail: z.object({ code: z.string() }) }).safeParse(body);
     const code = parsed.success ? parsed.data.detail.code : "UNKNOWN_ERROR";
     if (code === "CONTRACT_WRITE_UNCONFIRMED") throw uncertain();
     if (code === "CONTRACT_ALREADY_CONFIGURED") throw new ContractRegistrationError("already_configured", code, "El contrato ya tiene una configuración PFGP. Actualiza las opciones para comprobar su estado.");
-    if (code === "CONTRACT_WRITE_FORBIDDEN" || code === "SOURCE_WRITE_FORBIDDEN") throw new ContractRegistrationError("forbidden", code, "La conexión no tiene autorización para configurar contratos PFGP.");
-    if (code === "CONTRACT_REGISTRATION_UNAVAILABLE" || code === "SOURCE_AUTH_REQUIRED") throw new ContractRegistrationError("unavailable", code, "La configuración de contratos todavía no está disponible. La integración necesita un endpoint autorizado y habilitado en el origen.");
-    if (response.status === 422) throw new ContractRegistrationError("validation", code, "El origen rechazó los datos. Revisa el contrato, la vigencia, el tipo y los agrupadores seleccionados; actualiza las opciones si cambiaron.");
+    if (code === "CONTRACT_WRITE_FORBIDDEN" || code === "SOURCE_WRITE_FORBIDDEN") throw new ContractRegistrationError("forbidden", code, "La configuración de contratos requiere autorización. Contacta al equipo de soporte.");
+    if (code === "CONTRACT_REGISTRATION_UNAVAILABLE" || code === "SOURCE_AUTH_REQUIRED") throw new ContractRegistrationError("unavailable", code, "La configuración de contratos no está disponible en este momento.");
+    if (response.status === 422) throw new ContractRegistrationError("validation", code, "Revisa el contrato, la vigencia, el tipo y los agrupadores seleccionados. Si las opciones cambiaron, actualízalas.");
     if (writing) throw uncertain();
     throw new ContractRegistrationError("connection", code, "No pudimos cargar las opciones. Vuelve a intentarlo.");
   }
@@ -103,7 +103,7 @@ async function requestRegistration(path: string, options: RequestInit, writing =
 
 export async function fetchContractOptions(signal?: AbortSignal): Promise<ContractOptions> {
   const parsed = contractOptionsSchema.safeParse(await requestRegistration("/opciones?centroId=99", { signal }));
-  if (!parsed.success) throw new ContractRegistrationError("invalid_options", "INVALID_OPTIONS", "Las opciones recibidas son incompatibles. Actualiza la consulta antes de continuar.");
+  if (!parsed.success) throw new ContractRegistrationError("invalid_options", "INVALID_OPTIONS", "No pudimos validar las opciones del contrato. Actualízalas antes de continuar.");
   return parsed.data;
 }
 

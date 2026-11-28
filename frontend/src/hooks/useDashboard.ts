@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchDashboard, fetchContracts } from "../api/dashboard";
 import type { DateRange } from "../api/schema";
 
-export function useDashboard(range: DateRange, idContrato: number | null, enabled = true) {
+export function useDashboard(range: DateRange, idContrato: number | null, corteId: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: ["pfgp-dashboard", 99, range.inicio, range.final, idContrato],
-    queryFn: ({ signal }) => fetchDashboard(range, idContrato!, signal),
-    enabled: enabled && idContrato !== null,
+    queryKey: ["pfgp-dashboard", 99, range.inicio, range.final, idContrato, corteId],
+    queryFn: ({ signal }) => fetchDashboard(range, idContrato!, signal, corteId),
+    enabled: enabled && idContrato !== null && corteId !== undefined,
     retry: false,
     staleTime: Infinity,
     gcTime: 0,
@@ -21,7 +21,7 @@ export function useContracts(range: DateRange, enabled = true) {
     queryFn: ({ signal }) => fetchContracts(range, signal),
     enabled,
     retry: false,
-    staleTime: Infinity,
+    staleTime: "static",
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

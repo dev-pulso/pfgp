@@ -25,6 +25,7 @@ interface DrillDownProps {
   centroId: number;
   idContrato: number;
   revision: string;
+  corteId: string;
 }
 
 const filters = [
@@ -43,6 +44,7 @@ export function PatientDrillDownModal({
   centroId,
   idContrato,
   revision,
+  corteId,
 }: DrillDownProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [filterType, setFilterType] = useState<typeof filters[number]["id"]>("TODOS");
@@ -55,6 +57,7 @@ export function PatientDrillDownModal({
     idContrato,
     consecutivoIngreso: consecutivoIngreso!,
     revision,
+    corteId,
   };
   const query = useQuery({
     queryKey: ["pfgp-episode", request],
@@ -321,7 +324,7 @@ export function PatientDrillDownModal({
                   <div className="inline-empty" role="status">
                     <Search size={24} aria-hidden="true" />
                     <h3>{data.servicios.length ? "No hay servicios que coincidan" : "Este episodio no tiene servicios reportados"}</h3>
-                    <p>{data.servicios.length ? "Prueba otro término o selecciona Todos." : "El origen devolvió el detalle de servicios vacío."}</p>
+                    {data.servicios.length > 0 && <p>Prueba otro término o selecciona Todos.</p>}
                   </div>
                 )}
               </div>
@@ -348,9 +351,7 @@ export function PatientDrillDownModal({
                 </div>
               </div>
               <p className="drilldown-method">
-                El código MEDICAMENTOS identifica insumos/medicamentos; el resto se etiqueta
-                procedimiento/CUPS según el motor. Facturado / CME es una relación financiera,
-                no una medida de severidad clínica.
+                Los insumos y medicamentos se identifican por el código MEDICAMENTOS. El filtro CUPS agrupa los demás servicios.
               </p>
             </>
           )}

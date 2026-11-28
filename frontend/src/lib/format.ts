@@ -28,16 +28,6 @@ export const shortDate = (date: string) =>
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
-export const receivedAtBogota = (timestamp: string | null | undefined) => {
-  if (!timestamp) return "No disponible";
-  const received = new Date(timestamp);
-  if (Number.isNaN(received.getTime())) return "No disponible";
-  return `${new Intl.DateTimeFormat("es-CO", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-    timeZone: "America/Bogota",
-  }).format(received)} `;
-};
 export function currentRange(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Bogota",
@@ -55,4 +45,7 @@ export function validRange(inicio: string, final: string) {
     !Number.isNaN(Date.parse(d)) &&
     new Date(d).toISOString().slice(0, 10) === d;
   return valid(inicio) && valid(final) && inicio <= final;
+}
+export function admissionLabel(value: number | null) {
+  return value == null ? "Ingreso no informado" : `Ingreso ${value}`;
 }

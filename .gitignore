@@ -15,6 +15,7 @@ __pycache__/
 .coverage
 htmlcov/
 .tox/
+tests
 
 # Variables de entorno y secretos
 .env

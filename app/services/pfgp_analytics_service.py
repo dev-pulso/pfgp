@@ -3,9 +3,9 @@ from datetime import date, datetime, timezone
 import hashlib
 import hmac
 import json
-import re
 import secrets
 from app.adapters.eklipse_client import EklipseClient
+from app.services.source_cuts import source_cuts, StaleReportError
 from app.services.financial_calculations import (
     ZERO, TOLERANCE, decimal, legacy, complete_sum, percentage, portion,
     json_numbers, quantile, financial_summary, exposure, temporal_references, concentration,
@@ -20,14 +20,6 @@ class NoDataError(ValueError):
 
 
 class MultipleContractsError(ValueError):
-    pass
-
-
-class StaleReportError(ValueError):
-    pass
-
-
-class ScenarioNotCalculableError(ValueError):
     pass
 
 
@@ -108,14 +100,22 @@ class PfgpAnalyticsService:
 
     async def list_contracts(self, inicio, final, centro_id):
         source, received_at = await self._fetch_source(inicio, final, centro_id)
-        return self._catalog(source, inicio, final, centro_id, received_at)
+        catalog = self._catalog(source, inicio, final, centro_id, received_at)
+        catalog["corteId"] = source_cuts.save(source, inicio, final, centro_id, received_at)
+        return catalog
 
-    async def generate_contract_report(self, inicio, final, centro_id, id_contrato=None):
-        source, received_at = await self._fetch_source(inicio, final, centro_id)
+    async def generate_contract_report(self, inicio, final, centro_id, id_contrato=None, corte_id=None):
+        if corte_id is None:
+            source, received_at = await self._fetch_source(inicio, final, centro_id)
+            corte_id = source_cuts.save(source, inicio, final, centro_id, received_at)
+        else:
+            source, received_at = source_cuts.get(corte_id, inicio, final, centro_id)
         if id_contrato is None and len(source["facturado"]) > 1:
-            return self._catalog(source, inicio, final, centro_id, received_at)
+            return {**self._catalog(source, inicio, final, centro_id, received_at), "corteId": corte_id}
         contract = self._select(source, id_contrato)
-        return self._build_report(contract, inicio, final, self._bed(source, int(contract["idContrato"])), received_at)
+        report = self._build_report(contract, inicio, final, self._bed(source, int(contract["idContrato"])), received_at)
+        report["metadata"]["corteId"] = corte_id
+        return report
 
     @staticmethod
     def _services(raw):
@@ -139,7 +139,8 @@ class PfgpAnalyticsService:
         progress = decimal(days) / 30 * 100
         groups, episodes, all_services, raw_values, raw_service_values = [], [], [], [], []
         residuals, dirty_names, pareto = [], 0, {}
-        for group in legacy_rows(contract, "agrupadores"):
+        for ordinal, group in enumerate(legacy_rows(contract, "agrupadores"), start=1):
+            group_ref = {"idAgrupador": group.get("id"), "ordinalAgrupador": ordinal}
             name = str(group.get("nombre", "")).strip()
             dirty_names += int("\n" in str(group.get("nombre", "")) or "\r" in str(group.get("nombre", "")))
             raw_episodes = legacy_rows(group, "iteracciones")
@@ -156,7 +157,7 @@ class PfgpAnalyticsService:
             actual_count = decimal(group.get("cantidadEventosContratados"))
             valid_drivers = cme is not None and cme > 0 and actual_count is not None and actual_count > 0
             groups.append({
-                "idAgrupador": group["id"], "nombre": name, "peso": legacy(group.get("peso")),
+                **group_ref, "nombre": name, "peso": legacy(group.get("peso")),
                 "limitePresupuestal": limit, "totalFacturado": billed, "totalRecuperado": legacy(group.get("totalRecuperado")),
                 "eventosContratados": contracted, "iteracionesReportadasAPI": int(group.get("cantidadIteracciones", 0)),
                 "iteracionesRealesJSON": count, "cmeContratado": cme, "porcentajeEjecutado": execution,
@@ -191,7 +192,7 @@ class PfgpAnalyticsService:
                 meds = sum((s["valorTotal"] for s in services if s["codigo"] == "MEDICAMENTOS"), ZERO)
                 stay = int(episode.get("diasEstancia", 0))
                 episodes.append({
-                    "idAgrupador": group["id"], "consecutivoIngreso": 0, "paciente": "", "agrupador": name, "fechaIngreso": "",
+                    **group_ref, "consecutivoIngreso": 0, "paciente": "", "agrupador": name, "fechaIngreso": "",
                     "diasEstancia": stay, "totalFacturadoCabecera": episode_billed,
                     "totalRecuperado": recovered, "sumaServiciosDetalle": service_total,
                     "discrepanciaIntegridad": service_total - episode_billed, "discrepanciaResidual": residual,
@@ -265,8 +266,9 @@ class PfgpAnalyticsService:
         }
         return json_numbers(report)
 
-    async def get_patient_drilldown(self, inicio, final, centro_id, consecutivo_ingreso, id_contrato, revision):
-        source, received_at = await self._fetch_source(inicio, final, centro_id)
+    async def get_patient_drilldown(self, inicio, final, centro_id, consecutivo_ingreso, id_contrato, revision, corte_id=None):
+        source, received_at = (source_cuts.get(corte_id, inicio, final, centro_id) if corte_id is not None
+                               else await self._fetch_source(inicio, final, centro_id))
         contract = self._select(source, id_contrato)
         bed = self._bed(source, id_contrato)
         if not hmac.compare_digest(self._revision(contract, inicio, final, bed), revision):
@@ -285,70 +287,4 @@ class PfgpAnalyticsService:
                 "montoDuplicado": sum((s["valorTotal"] for s in services if s["es_duplicado"]), ZERO),
                 "serviciosEnCero": sum(s["es_cero"] for s in services),
             }, "servicios": services,
-        })
-
-    async def simulate_exclusions(self, req):
-        source, _ = await self._fetch_source(req.inicio, req.final, req.centroId)
-        contract = self._select(source, req.idContrato)
-        identifier = int(contract["idContrato"])
-        bed = self._bed(source, identifier)
-        revision = self._revision(contract, req.inicio, req.final, bed)
-        if not hmac.compare_digest(revision, req.revision):
-            raise StaleReportError("El corte cambió.")
-        patterns = [p.strip() for p in req.insumosExcluidosManuales if p.strip()]
-        if req.excluirTerapiaVAC:
-            patterns.extend(["NPWT", "FOAM", "CANISTER", "VAC"])
-        if req.excluirLaparoscopiaAvanzada:
-            patterns.extend(["VERSAPORT", "ENDO SHEARS", "ENDO DISSECT", "HEMOLOK", "HEMOLOCK"])
-        if req.excluirMallasSling:
-            patterns.extend(["SLING", "MALLA"])
-        pattern = re.compile("|".join(re.escape(p) for p in patterns), re.IGNORECASE) if patterns else None
-        groups, top = [], {}
-        for group in legacy_rows(contract, "agrupadores"):
-            limit, billed = decimal(group.get("limite")), decimal(group.get("totalFacturado"))
-            if billed is None:
-                raise ScenarioNotCalculableError("Falta la facturación del agrupador.")
-            entity, patient, gross = ZERO, ZERO, ZERO
-            for episode in legacy_rows(group, "iteracciones"):
-                for service in legacy_rows(episode, "servicios"):
-                    if not (pattern and limit is not None and limit > 0 and group["id"] != 1
-                            and str(service.get("codigo", "")).strip() == "MEDICAMENTOS"
-                            and pattern.search(str(service.get("nombre", "")))):
-                        continue
-                    net = portion(service, "valorEntidad")
-                    copay = portion(service, "valorPaciente")
-                    total = decimal(service.get("valorTotal"))
-                    quantity = decimal(service.get("cantidad"))
-                    entity_unit, patient_unit = decimal(service.get("valorEntidad")), decimal(service.get("valorPaciente"))
-                    if any(v is None or v < 0 for v in (quantity, entity_unit, patient_unit, net, copay, total)):
-                        raise ScenarioNotCalculableError("Faltan importes válidos de los servicios seleccionados.")
-                    if abs(total - net - copay) > TOLERANCE:
-                        raise ScenarioNotCalculableError("El desglose del servicio no concilia.")
-                    entity += net
-                    patient += copay
-                    gross += total
-                    name = str(service.get("nombre", "")).strip()
-                    top[name] = top.get(name, ZERO) + net
-            if entity > billed:
-                raise ScenarioNotCalculableError("El traslado supera la facturación del agrupador.")
-            remaining = billed - entity
-            original_pct, simulated_pct = percentage(billed, limit), percentage(remaining, limit)
-            groups.append({
-                "idAgrupador": group["id"], "nombre": str(group.get("nombre", "")).strip(), "limite": limit,
-                "facturadoOriginal": billed, "montoExcluidoEvento": entity,
-                "montoExcluidoPaciente": patient, "montoExcluidoBruto": gross,
-                "facturadoSimuladoPGP": remaining, "ejecucionOriginalPct": original_pct, "ejecucionSimuladaPct": simulated_pct,
-                "estadoOriginal": "SIN_TECHO" if original_pct is None else "DESBORDADO" if original_pct > 100 else "EN_RANGO",
-                "estadoSimulado": "SIN_TECHO" if simulated_pct is None else "DESBORDADO" if simulated_pct > 100 else "EN_RANGO",
-            })
-        original = sum((g["facturadoOriginal"] for g in groups), ZERO)
-        moved = sum((g["montoExcluidoEvento"] for g in groups), ZERO)
-        return json_numbers({
-            "inicio": req.inicio, "final": req.final, "centroId": req.centroId, "idContrato": identifier, "revision": revision,
-            "totalFacturadoOriginal": original, "totalFacturadoSimuladoPGP": original - moved,
-            "totalTrasladadoAEvento": moved,
-            "totalTrasladadoPaciente": sum((g["montoExcluidoPaciente"] for g in groups), ZERO),
-            "totalTrasladadoBruto": sum((g["montoExcluidoBruto"] for g in groups), ZERO),
-            "alivioFinancieroPct": percentage(moved, original) or ZERO, "agrupadoresRecalculados": groups,
-            "topInsumosTrasladados": [{"nombre": name, "valorTotal": total} for name, total in sorted(top.items(), key=lambda x: (-x[1], x[0]))[:10]],
         })

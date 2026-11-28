@@ -8,7 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import type { Contracts } from "../api/schema";
-import { amount, count, percent, receivedAtBogota, shortDate } from "../lib/format";
+import { amount, count, percent } from "../lib/format";
 
 export default function ContractsPanel({
   catalog,
@@ -68,16 +68,8 @@ export default function ContractsPanel({
           onClick={onRefresh}
         >
           <RefreshCw size={14} className={refreshing ? "spinning" : ""} />
-          {refreshing ? "Actualizando listado…" : "Actualizar listado"}
+          {refreshing ? "Actualizando corte…" : "Actualizar corte"}
         </button>
-      </div>
-      <div className="query-provenance">
-        <dl>
-          <div><dt>Rango solicitado</dt><dd>{shortDate(catalog.inicio)} — {shortDate(catalog.final)}</dd></div>
-          <div><dt>Consulta recibida</dt><dd><time dateTime={catalog.consultaRecibidaEn}>{receivedAtBogota(catalog.consultaRecibidaEn)}</time></dd></div>
-          
-        </dl>
-        <p>Las fechas de actualización y corte histórico del origen están pendientes de confirmar.</p>
       </div>
       <div className="card episodes-card">
         <div className="table-toolbar">
@@ -226,11 +218,6 @@ export default function ContractsPanel({
           </div>
         </div>
       </div>
-      <p className="footnote">
-        Selecciona Ver contrato para consultar sus indicadores, auditoría y
-        episodios. El detalle consulta nuevamente el origen y puede reflejar
-        cambios posteriores al listado.
-      </p>
     </div>
   );
 }

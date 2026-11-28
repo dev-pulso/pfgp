@@ -39,8 +39,15 @@ const timeReference = z.object({
   avanceReferenciaPct: metric,
 });
 
+const groupReference = {
+  idAgrupador: z.number().int().nullable(),
+  ordinalAgrupador: z.number().int().positive().optional(),
+};
+const hasGroupReference = (group: { idAgrupador: number | null; ordinalAgrupador?: number }) =>
+  group.ordinalAgrupador != null || group.idAgrupador != null;
+
 const group = z.object({
-  idAgrupador: z.number().int(),
+  ...groupReference,
   nombre: text,
   limitePresupuestal: metric,
   totalFacturado: metric,
@@ -61,12 +68,12 @@ const group = z.object({
   medianaFacturacion: metric,
   p90Facturacion: metric,
   cantidadObservaciones: number,
-});
+}).refine(hasGroupReference);
 const episode = z.object({
   consecutivoIngreso: z.number().int().positive(),
   paciente: z.string().regex(/^Episodio \d{4,}$/),
   agrupador: text,
-  idAgrupador: z.number().int(),
+  ...groupReference,
   fechaIngreso: z.literal(""),
   diasEstancia: metric,
   totalFacturadoCabecera: metric,
@@ -82,7 +89,7 @@ const episode = z.object({
   costoDiarioEstancia: metric,
   gastoInsumos: metric,
   indicePresionInsumosPct: metric,
-});
+}).refine(hasGroupReference);
 export const dashboardSchema = z.object({
   resumenFinanciero: financialSummary,
   exposicion: exposure,
@@ -90,10 +97,10 @@ export const dashboardSchema = z.object({
     contratoAgrupadores: balance,
     contratoEpisodios: balance,
     agrupadores: z.array(balance.extend({
-      idAgrupador: z.number().int(),
+      ...groupReference,
       nombre: text,
       cantidadEpisodios: z.number().int().nonnegative(),
-    })),
+    }).refine(hasGroupReference)),
     agrupadoresConciliados: z.number().int().nonnegative(),
     agrupadoresConDiferencia: z.number().int().nonnegative(),
     agrupadoresNoEvaluables: z.number().int().nonnegative(),
@@ -127,6 +134,7 @@ export const dashboardSchema = z.object({
     restoTop10: number,
   }),
   metadata: z.object({
+    corteId: z.string().regex(/^[a-f0-9]{64}$/),
     centroId: z.literal(99),
     consultaRecibidaEn: receivedAt,
     idContrato: z.number().int(),
@@ -202,6 +210,7 @@ export const patientDrillDownSchema = z.object({
 });
 export type PatientDrillDown = z.infer<typeof patientDrillDownSchema>;
 export type DrillDownRequest = DateRange & {
+  corteId?: string;
   centroId: number;
   idContrato: number;
   consecutivoIngreso: number;
@@ -210,6 +219,7 @@ export type DrillDownRequest = DateRange & {
 
 export const contractsSchema = z
   .object({
+    corteId: z.string().regex(/^[a-f0-9]{64}$/),
     consultaRecibidaEn: receivedAt,
     inicio: date,
     final: date,
@@ -236,40 +246,3 @@ export const contractsSchema = z
         value.contratos.length,
   );
 export type Contracts = z.infer<typeof contractsSchema>;
-
-export type SimulationRequest = DateRange & {
-  revision: string;
-  centroId: number;
-  idContrato: number;
-  excluirTerapiaVAC: boolean;
-  excluirLaparoscopiaAvanzada: boolean;
-  excluirMallasSling: boolean;
-};
-
-export const simulationSchema = z.object({
-  inicio: date,
-  final: date,
-  centroId: z.literal(99),
-  idContrato: z.number().int().positive(),
-  revision: z.string().regex(/^[a-f0-9]{64}$/),
-  totalFacturadoOriginal: number,
-  totalFacturadoSimuladoPGP: number,
-  totalTrasladadoAEvento: number,
-  totalTrasladadoPaciente: number,
-  totalTrasladadoBruto: number,
-  alivioFinancieroPct: number,
-  agrupadoresRecalculados: z.array(
-    z.object({
-      idAgrupador: z.number().int(),
-      nombre: text,
-      limite: metric,
-      facturadoOriginal: number,
-      montoExcluidoEvento: number,
-      montoExcluidoPaciente: number,
-      montoExcluidoBruto: number,
-      facturadoSimuladoPGP: number,
-      ejecucionOriginalPct: metric,
-      ejecucionSimuladaPct: metric,
-    }),
-  ),
-});

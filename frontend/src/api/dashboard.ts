@@ -1,17 +1,15 @@
 import {
   dashboardSchema,
   contractsSchema,
-  simulationSchema,
   patientDrillDownSchema,
   type DateRange,
-  type SimulationRequest,
   type DrillDownRequest,
 } from "./schema";
 
 export class DashboardError extends Error {
   constructor(
     public kind:
-      "empty" | "connection" | "privacy" | "invalid" | "multiple" | "auth" | "stale" | "scenario",
+      "empty" | "connection" | "privacy" | "invalid" | "multiple" | "auth" | "stale",
     message: string,
   ) {
     super(message);
@@ -38,7 +36,7 @@ async function requestJson(path: string, options: RequestInit) {
     if (signal?.aborted) throw error;
     throw new DashboardError(
       "connection",
-      "No pudimos conectar con el backend. Comprueba que esté iniciado en el puerto 8000.",
+      "No pudimos cargar el informe. Comprueba tu conexión y vuelve a intentarlo.",
     );
   }
   if (response.status === 404)
@@ -49,44 +47,39 @@ async function requestJson(path: string, options: RequestInit) {
         : "El contrato o período ya no está disponible. Vuelve al listado y actualiza la consulta.",
     );
   let errorCode: unknown;
-  if (response.status === 409 || response.status === 422) {
+  if (response.status === 409) {
     try {
       const payload = await response.clone().json();
       errorCode = payload?.detail?.code;
     } catch { /* Never display provider error bodies. */ }
   }
-  if (response.status === 422 && errorCode === "SCENARIO_NOT_CALCULABLE")
-    throw new DashboardError(
-      "scenario",
-      "El escenario no es calculable: faltan importes válidos o el traslado supera la facturación del agrupador. Revisa la conciliación del corte.",
-    );
   if (response.status === 409) {
     const stale = errorCode === "STALE_REPORT" ||
       (errorCode !== "DUPLICATE_CONTRACTS" && path.startsWith("episodio/"));
     throw new DashboardError(
       stale ? "stale" : "multiple",
       stale
-        ? "El corte cambió. Pulsa Actualizar corte antes de abrir el detalle o simular."
-        : "El origen devolvió identificadores de contrato repetidos. Revisa la integridad del catálogo.",
+        ? "El corte ya no está disponible. Pulsa Actualizar corte para continuar."
+        : "Hay contratos con el mismo identificador. Contacta al equipo de soporte para revisar el catálogo.",
     );
   }
   if (response.status === 503)
     throw new DashboardError(
       "auth",
-      "Eklipse requiere un token válido. Configura o renueva EKLIPSE_TOKEN en el .env del backend y reinícialo. No lo introduzcas en el frontend.",
+      "El acceso a los informes de Eklipse no está disponible. Contacta al equipo de soporte.",
     );
   if (!response.ok)
     throw new DashboardError(
       "connection",
       response.status === 422
         ? "El rango de fechas no es válido. Revisa el inicio y el final."
-        : "No se pudo consultar Eklipse. Revisa la conexión y la configuración del backend, y vuelve a intentar.",
+        : "No se pudo consultar Eklipse. Vuelve a intentarlo en unos minutos.",
     );
   // No interpretar cuerpos provenientes del backend anterior con identidades reales.
   if (response.headers.get("X-PFGP-Privacy") !== "aliases-v1") {
     throw new DashboardError(
       "privacy",
-      "Actualiza y reinicia el backend para activar los alias de episodios antes de abrir el informe.",
+      "No se pudo abrir el informe de forma segura. Contacta al equipo de soporte.",
     );
   }
   try {
@@ -94,7 +87,7 @@ async function requestJson(path: string, options: RequestInit) {
   } catch {
     throw new DashboardError(
       "invalid",
-      "La respuesta recibida no es un informe válido.",
+      "No pudimos leer el informe. Vuelve a consultar.",
     );
   }
 }
@@ -104,9 +97,11 @@ function fetchReport(
   range: DateRange,
   signal?: AbortSignal,
   idContrato?: number,
+  corteId?: string,
 ) {
   const params = new URLSearchParams({ ...range, centroId: "99" });
   if (idContrato != null) params.set("idContrato", String(idContrato));
+  if (corteId) params.set("corteId", corteId);
   return requestJson(`${endpoint}?${params}`, { signal });
 }
 
@@ -121,6 +116,7 @@ export async function fetchPatientDrillDown(
     idContrato: String(request.idContrato),
     revision: request.revision,
   });
+  if (request.corteId) params.set("corteId", request.corteId);
   const parsed = patientDrillDownSchema.safeParse(
     await requestJson(`episodio/${request.consecutivoIngreso}?${params}`, { signal }),
   );
@@ -140,49 +136,25 @@ export async function fetchPatientDrillDown(
   return parsed.data;
 }
 
-export async function fetchSimulation(
-  request: SimulationRequest,
-  signal?: AbortSignal,
-) {
-  const parsed = simulationSchema.safeParse(
-    await requestJson("simulador-exclusiones", {
-      method: "POST",
-      signal,
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    }),
-  );
-  if (!parsed.success ||
-      parsed.data.idContrato !== request.idContrato ||
-      parsed.data.inicio !== request.inicio ||
-      parsed.data.final !== request.final ||
-      parsed.data.centroId !== request.centroId ||
-      parsed.data.revision !== request.revision) {
-    throw new DashboardError(
-      "invalid",
-      "La respuesta del simulador no tiene el formato esperado. Revisa el backend.",
-    );
-  }
-  return parsed.data;
-}
-
 export async function fetchDashboard(
   range: DateRange,
   idContrato: number,
   signal?: AbortSignal,
+  corteId?: string,
 ) {
   const parsed = dashboardSchema.safeParse(
-    await fetchReport("dashboard", range, signal, idContrato),
+    await fetchReport("dashboard", range, signal, idContrato, corteId),
   );
   if (
     !parsed.success ||
     parsed.data.metadata.idContrato !== idContrato ||
+    (corteId !== undefined && parsed.data.metadata.corteId !== corteId) ||
     parsed.data.metadata.fechaInicio !== range.inicio ||
     parsed.data.metadata.fechaFinal !== range.final
   ) {
     throw new DashboardError(
       "invalid",
-      "El informe no coincide con el contrato, formato o fechas solicitadas. Revisa el backend.",
+      "No pudimos validar el informe para el contrato y el período seleccionados. Vuelve a consultar.",
     );
   }
   return parsed.data;
@@ -199,7 +171,7 @@ export async function fetchContracts(range: DateRange, signal?: AbortSignal) {
   ) {
     throw new DashboardError(
       "invalid",
-      "El catálogo no coincide con el formato o período solicitado. Revisa el backend.",
+      "No pudimos validar el catálogo para el período seleccionado. Vuelve a consultar.",
     );
   }
   return parsed.data;

@@ -3,7 +3,7 @@ import { currentRange, validRange, amount, residualAmount } from "./format";
 import { csv, summaryRows } from "./export";
 import { fixture } from "../../e2e/fixture";
 import { outlierIds, pareto, filterEpisodes } from "./analytics";
-import type { Episode } from "../api/schema";
+import { dashboardSchema, type Episode } from "../api/schema";
 
 describe("Interpretación de datos", () => {
   it("usa Bogotá y no el día UTC para el rango inicial", () => {
@@ -80,6 +80,24 @@ describe("Interpretación de datos", () => {
     expect([...outlierIds(rows)]).toEqual([5]);
   });
 
+  it("mantiene separados los balances y atípicos de dos agrupadores sin ID con el mismo nombre", () => {
+    const report = fixture();
+    report.agrupadores = report.agrupadores.slice(0, 2).map((g, i) => ({
+      ...g, idAgrupador: null, ordinalAgrupador: i + 1, nombre: "Sin clasificación",
+    }));
+    report.conciliacionNiveles.agrupadores = report.conciliacionNiveles.agrupadores.slice(0, 2).map((g, i) => ({
+      ...g, idAgrupador: null, ordinalAgrupador: i + 1, nombre: "Sin clasificación", cabecera: 100 * (i + 1),
+    })).reverse();
+    report.episodios = [10, 11, 12, 13, 200, 1000, 1100, 1200, 1300, 1400].map((value, i) => ({
+      ...report.episodios[i], idAgrupador: null, ordinalAgrupador: i < 5 ? 1 : 2, agrupador: "Sin clasificación",
+      consecutivoIngreso: i + 1, totalFacturadoCabecera: value,
+    }));
+    const parsed = dashboardSchema.parse(report);
+    const [header, ...rows] = summaryRows(parsed, "dias30");
+    expect(rows.map(row => row[header.indexOf("Facturado COP")])).toEqual([100, 200]);
+    expect([...outlierIds(parsed.episodios)]).toEqual([5]);
+  });
+
   it("no alerta una diferencia bruta explicada por recuperación", () => {
     const row = { paciente: "Episodio 0001", agrupador: "UCI", discrepanciaIntegridad: 20, discrepanciaResidual: 0.01, ratioSeveridadCME: 1 } as Episode;
     expect(filterEpisodes([row], "", true)).toEqual([]);
@@ -114,6 +132,10 @@ describe("Interpretación de datos", () => {
     expect(column("Recepción de respuesta UTC")).toBe("2026-11-05T20:30:00Z");
     expect(column("Revisión del informe")).toBe(report.metadata.revision);
     expect(column("Servicios analizados")).toBe(1284);
+    expect(column("Facturado y acostado combinados COP")).toBe(report.exposicion.totalCombinado);
+    expect(column("Disponibilidad reportada COP")).toBe(report.exposicion.disponibilidadReportada);
+    expect(column("Registros de ingreso en acostado")).toBe(report.exposicion.registrosAcostado);
+    expect(csv(rows)).not.toMatch(/\bsupuesto\b|sin confirmar|pendientes de confirmar/i);
     expect(column("Diferencia episodios menos agrupador COP")).toBe(0.02);
     expect(column("Diferencia episodios menos agrupador COP", 2)).toBe(-0.02);
     expect(column("Suma absoluta diferencias de agrupadores COP")).toBe(0.04);

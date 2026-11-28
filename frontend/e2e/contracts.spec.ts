@@ -102,7 +102,7 @@ test("registra un detalle existente con importes exactos después de revisar", a
   const state = await mockRegistration(page);
   await page.goto("/#/contratos/nuevo");
   await expect(page.getByRole("heading", { name: "Agregar contrato PFGP", exact: true })).toBeVisible();
-  await expect(page.getByLabel(/^Contrato existente/).locator('option[value="9002"]')).toBeDisabled();
+  await expect(page.getByLabel(/^Contrato existente/).locator('option[value="9002"]')).toHaveJSProperty("disabled", true);
   await reviewConfiguration(page);
   expect(state.writes).toHaveLength(0);
   await page.getByRole("button", { name: "Guardar configuración", exact: true }).click();
@@ -116,7 +116,7 @@ test("una escritura incierta requiere comprobar el estado sin repetir el POST", 
   await page.goto("/#/contratos/nuevo");
   await reviewConfiguration(page);
   await page.getByRole("button", { name: "Guardar configuración", exact: true }).click();
-  await expect(page.getByText("Resultado de escritura sin confirmar", { exact: true })).toBeVisible();
+  await expect(page.getByText("No pudimos confirmar si se guardó la configuración", { exact: true })).toBeVisible();
   expect(state.writes).toHaveLength(1);
   await expect(page.getByText("PROVIDER_INTERNAL_DO_NOT_SHOW")).toHaveCount(0);
   state.configured = true;
@@ -132,11 +132,11 @@ test("un fallo al comprobar el estado incierto no vuelve a habilitar el envío",
   await page.goto("/#/contratos/nuevo");
   await reviewConfiguration(page);
   await page.getByRole("button", { name: "Guardar configuración", exact: true }).click();
-  await expect(page.getByText("Resultado de escritura sin confirmar", { exact: true })).toBeVisible();
+  await expect(page.getByText("No pudimos confirmar si se guardó la configuración", { exact: true })).toBeVisible();
   state.failOptions = true;
   await page.getByRole("button", { name: "Comprobar estado", exact: true }).click();
   await expect(page.getByText("No pudimos comprobar el estado. El envío sigue bloqueado.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Resultado de escritura sin confirmar", { exact: true })).toBeVisible();
+  await expect(page.getByText("No pudimos confirmar si se guardó la configuración", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Guardar configuración", exact: true })).toHaveCount(0);
   await expect(page.getByText("PROVIDER_INTERNAL_DO_NOT_SHOW")).toHaveCount(0);
   expect(state.writes).toHaveLength(1);
@@ -177,14 +177,14 @@ test("el conflicto de configuración existente no repite la escritura ni expone 
   await expect(page.getByRole("button", { name: "Guardar configuración", exact: true })).toBeDisabled();
   state.configured = true;
   await page.getByRole("button", { name: "Actualizar opciones", exact: true }).click();
-  await expect(page.getByLabel(/^Contrato existente/).locator('option[value="9001"]')).toBeDisabled();
+  await expect(page.getByLabel(/^Contrato existente/).locator('option[value="9001"]')).toHaveJSProperty("disabled", true);
   expect(state.writes).toHaveLength(1);
 });
 
 test("endpoint deshabilitado informa indisponibilidad sin permitir guardar", async ({ page }) => {
   const state = await mockRegistration(page, "disabled");
   await page.goto("/#/contratos/nuevo");
-  await expect(page.getByText("La configuración de contratos todavía no está disponible. La integración necesita un endpoint autorizado y habilitado en el origen.", { exact: true })).toBeVisible();
+  await expect(page.getByText("La configuración de contratos no está disponible en este momento.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Guardar configuración", exact: true })).toHaveCount(0);
   await expect(page.getByText("PROVIDER_INTERNAL_DO_NOT_SHOW")).toHaveCount(0);
   expect(state.writes).toHaveLength(0);

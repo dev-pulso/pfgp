@@ -1,4 +1,8 @@
-import type { Dashboard, Episode } from "../api/schema";
+import type { Dashboard, Episode, Group } from "../api/schema";
+
+export function groupKey(group: Pick<Group, "idAgrupador" | "ordinalAgrupador">) {
+  return group.ordinalAgrupador != null ? `fila-${group.ordinalAgrupador}` : `id-${group.idAgrupador}`;
+}
 
 export function pareto(items: Dashboard["paretoCostos"], universe: Dashboard["paretoUniverso"]) {
   const sorted = [...items].sort((a, b) => b.valorTotal - a.valorTotal);
@@ -17,11 +21,12 @@ export function pareto(items: Dashboard["paretoCostos"], universe: Dashboard["pa
 }
 
 export function outlierIds(episodes: Episode[]) {
-  const groups = new Map<number, Episode[]>();
+  const groups = new Map<string, Episode[]>();
   for (const episode of episodes) {
-    const cohort = groups.get(episode.idAgrupador) ?? [];
+    const key = groupKey(episode);
+    const cohort = groups.get(key) ?? [];
     cohort.push(episode);
-    groups.set(episode.idAgrupador, cohort);
+    groups.set(key, cohort);
   }
   const ids = new Set<number>();
   for (const cohort of groups.values()) {

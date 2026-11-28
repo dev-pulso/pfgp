@@ -104,7 +104,7 @@ export default function ContractRegistration({ onReturn }: { onReturn: () => voi
     if (result.isError || !result.data) return;
     if (uncertainId != null) {
       const contract = result.data.contratos.find((entry) => entry.id === uncertainId);
-      if (!contract) { setNotice("El contrato no aparece en la consulta recibida. El resultado de escritura sigue sin confirmar."); return; }
+      if (!contract) { setNotice("El contrato no aparece en el listado. Vuelve a comprobar su estado antes de reenviar."); return; }
       if (contract.configurado) {
         setObservedConfigured(true);
         setUnconfirmedContract(null);
@@ -112,7 +112,7 @@ export default function ContractRegistration({ onReturn }: { onReturn: () => voi
         return;
       }
       setUnconfirmedContract(null);
-      setNotice("El origen informa que el contrato no está configurado. Esto no descarta una solicitud anterior en proceso; comprueba el origen antes de reenviar.");
+      setNotice("El contrato figura sin configurar. El envío anterior podría seguir en curso. Comprueba su estado en Eklipse antes de reenviar.");
     } else {
       setNotice("Opciones actualizadas. Revisa los datos antes de continuar.");
     }
@@ -138,13 +138,13 @@ export default function ContractRegistration({ onReturn }: { onReturn: () => voi
           <h2>{created ? "Configuración registrada" : "El contrato figura configurado"}</h2>
           <p>Contrato <strong>{created ? created.codigoContrato || created.contratoId : selectedContract?.codigo || draft.contratoId}</strong> · {created ? created.nombreContrato : selectedContract?.nombre || ""}</p>
           {created ? <dl className="registration-review-details"><div><dt>Valor registrado</dt><dd>{exactDecimal(created.valor)}</dd></div><div><dt>Vigencia registrada</dt><dd>{shortDate(created.fechaInicio)} — {shortDate(created.fechaFin)}</dd></div><div><dt>Agrupadores registrados</dt><dd>{count(created.agrupadores.length)}</dd></div></dl>
-            : <p>El origen informa que existe una configuración. Revisa sus datos en el origen; esta consulta no confirma si corresponde al envío anterior.</p>}
+            : <p>Revisa en Eklipse si la configuración registrada coincide con los datos que enviaste.</p>}
           <div className="registration-actions"><button className="button primary" onClick={onReturn}>Volver a contratos</button><button className="button secondary" onClick={resetForm}>Configurar otro contrato</button></div>
         </div>
       ) : unconfirmedContract != null ? (
         <div className="card registration-outcome" role="alert">
-          <TriangleAlert size={28} aria-hidden="true" /><h2>Resultado de escritura sin confirmar</h2>
-          <p>{apiMessage}</p><p>El envío está bloqueado hasta consultar nuevamente el estado del contrato. No se repetirá automáticamente la solicitud.</p>
+          <TriangleAlert size={28} aria-hidden="true" /><h2>No pudimos confirmar si se guardó la configuración</h2>
+          <p>{apiMessage}</p>
           {notice && <p>{notice}</p>}
           {options.isError && <p>No pudimos comprobar el estado. El envío sigue bloqueado.</p>}
           <button className="button primary" onClick={() => { void refreshOptions(); }} disabled={options.isFetching}><RefreshCw size={16} className={options.isFetching ? "spinning" : ""} />{options.isFetching ? "Comprobando estado…" : "Comprobar estado"}</button>

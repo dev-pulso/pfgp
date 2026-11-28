@@ -50,7 +50,7 @@ def hierarchy_reconciliation(contract):
     groups_available = isinstance(raw_groups, list)
     groups = raw_groups if groups_available else []
     group_headers, episode_totals, rows = [], [], []
-    for group in groups:
+    for ordinal, group in enumerate(groups, start=1):
         header = decimal(group.get("totalFacturado"))
         raw_episodes = group.get("iteracciones")
         episodes_available = isinstance(raw_episodes, list)
@@ -59,7 +59,7 @@ def hierarchy_reconciliation(contract):
         group_headers.append(header)
         episode_totals.append(total)
         rows.append({
-            **balance(header, total), "idAgrupador": group["id"],
+            **balance(header, total), "idAgrupador": group.get("id"), "ordinalAgrupador": ordinal,
             "nombre": str(group.get("nombre", "")).strip(), "cantidadEpisodios": len(episodes),
         })
     unavailable = sum(row["estado"] == "no_evaluable" for row in rows)

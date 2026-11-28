@@ -233,82 +233,6 @@ def test_duplicate_catalog_ids_rejected():
     assert TestClient(app).get(URL.replace("dashboard", "contratos")).status_code == 409
 
 
-SIMULATION_URL = "/api/v1/pfgp-analytics/simulador-exclusiones"
-SIMULATION_REQUEST = {"inicio": "2026-10-01", "final": "2026-10-20", "centroId": 99, "idContrato": 11, "revision": "0" * 64}
-
-
-def test_simulation_uses_selected_contract_and_only_transfers_pgp_supplies():
-    data = multiple_source()
-    group = data["facturado"][1]["agrupadores"][0]
-    group["totalFacturado"] = 700
-    group["iteracciones"][0]["servicios"][0].update(nombre="Foam VAC", valorTotal=100)
-    group["iteracciones"][0]["servicios"][1].update(nombre="Malla sling", valorTotal=50, valorEntidad=50)
-    events = deepcopy(group)
-    events.update(id=1, nombre="EVENTOS", limite=0, totalFacturado=500)
-    data["facturado"][1]["agrupadores"].append(events)
-    install_source(data)
-    client = TestClient(app)
-    request = {**SIMULATION_REQUEST, **drilldown_params(client, 11)}
-    result = client.post(SIMULATION_URL, json={**request, "excluirTerapiaVAC": True, "excluirMallasSling": True})
-    assert result.status_code == 200
-    report = result.json()
-    assert report["totalFacturadoOriginal"] == 1200
-    assert report["totalTrasladadoAEvento"] == 150
-    assert report["totalFacturadoSimuladoPGP"] == 1050
-    assert report["alivioFinancieroPct"] == 12.5
-    assert report["agrupadoresRecalculados"][0]["ejecucionSimuladaPct"] == 183.33
-    assert report["agrupadoresRecalculados"][1]["montoExcluidoEvento"] == 0
-    assert result.headers["x-pfgp-privacy"] == "aliases-v1"
-    assert result.headers["cache-control"] == "no-store"
-    assert "NOMBRE_SINTETICO_PRIVADO" not in result.text
-    original = client.post(SIMULATION_URL, json=request).json()
-    assert original["totalTrasladadoAEvento"] == 0
-
-
-@pytest.mark.parametrize("empty", ["agrupadores", "iteracciones", "servicios"])
-def test_simulation_handles_empty_details(empty):
-    data = source()
-    group = data["facturado"][0]["agrupadores"][0]
-    if empty == "agrupadores": data["facturado"][0]["agrupadores"] = []
-    elif empty == "iteracciones": group["iteracciones"] = []
-    else: group["iteracciones"][0]["servicios"] = []
-    install_source(data)
-    client = TestClient(app)
-    response = client.post(SIMULATION_URL, json={**SIMULATION_REQUEST, **drilldown_params(client), "excluirTerapiaVAC": True})
-    assert response.status_code == 200
-    assert response.json()["totalTrasladadoAEvento"] == 0
-
-
-@pytest.mark.parametrize("changes", [
-    {"inicio": "2026-02-30"}, {"inicio": "2026-11-01"}, {"centroId": 98}, {"idContrato": 0},
-])
-def test_simulation_validates_filters(changes):
-    assert TestClient(app).post(SIMULATION_URL, json={**SIMULATION_REQUEST, **changes}).status_code == 422
-
-
-def test_simulation_source_errors_and_missing_selection():
-    install_source(multiple_source())
-    client = TestClient(app)
-    assert client.post(SIMULATION_URL, json={**SIMULATION_REQUEST, "idContrato": None}).status_code == 409
-    assert client.post(SIMULATION_URL, json={**SIMULATION_REQUEST, "idContrato": 999}).status_code == 404
-    install_source({"facturado": []})
-    assert client.post(SIMULATION_URL, json=SIMULATION_REQUEST).status_code == 404
-    app.dependency_overrides[get_analytics_service] = lambda: PfgpAnalyticsService(EklipseClient())
-    result = client.post(SIMULATION_URL, json=SIMULATION_REQUEST)
-    assert result.status_code == 502
-    assert "Red prohibida" not in result.text
-
-
-def test_simulation_cors_preflight():
-    response = TestClient(app).options(SIMULATION_URL, headers={
-        "Origin": "http://localhost:5173",
-        "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type",
-    })
-    assert response.status_code == 200
-    assert "POST" in response.headers["access-control-allow-methods"]
-
-
 def drilldown_params(client, contract=10):
     report = client.get(URL + f"&idContrato={contract}")
     assert report.status_code == 200
@@ -570,12 +494,14 @@ def test_revision_covers_selected_bed_but_not_other_contract():
     assert financial_report(data)["metadata"]["revision"] == first
     data["acostado"][0]["totalFacturado"] = 51
     assert financial_report(data)["metadata"]["revision"] != first
-    response = TestClient(app).post(SIMULATION_URL, json={**SIMULATION_REQUEST, "idContrato": 10, "revision": first})
+    response = TestClient(app).get("/api/v1/pfgp-analytics/episodio/1", params={
+        "inicio": "2026-10-01", "final": "2026-10-20", "centroId": 99, "idContrato": 10, "revision": first,
+    })
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "STALE_REPORT"
 
 
-def test_bed_row_order_does_not_invalidate_detail_or_simulation():
+def test_bed_row_order_does_not_invalidate_detail():
     data = financial_source()
     bed = data["acostado"][0]
     bed["iteracciones"].append({"consecutivoIngreso": 90000002, "totalFacturado": 25})
@@ -589,8 +515,6 @@ def test_bed_row_order_does_not_invalidate_detail_or_simulation():
     detail = client.get("/api/v1/pfgp-analytics/episodio/1", params=params)
     assert detail.status_code == 200
     assert detail.json()["episodio"]["sumaServiciosDetalle"] == 220
-    simulation = client.post(SIMULATION_URL, json=params)
-    assert simulation.status_code == 200
     refreshed = client.get(URL).json()
     assert refreshed["metadata"]["revision"] == params["revision"]
     assert refreshed["exposicion"]["totalAcostado"] == 75
@@ -598,7 +522,7 @@ def test_bed_row_order_does_not_invalidate_detail_or_simulation():
 
 
 @pytest.mark.parametrize("change", ["amount", "admission", "duplicate"])
-def test_bed_row_changes_still_invalidate_detail_and_simulation(change):
+def test_bed_row_changes_still_invalidate_detail(change):
     data = financial_source()
     install_source(data)
     client = TestClient(app)
@@ -611,12 +535,9 @@ def test_bed_row_changes_still_invalidate_detail_and_simulation(change):
     else:
         rows.append(deepcopy(rows[0]))
 
-    for response in (
-        client.get("/api/v1/pfgp-analytics/episodio/1", params=params),
-        client.post(SIMULATION_URL, json=params),
-    ):
-        assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "STALE_REPORT"
+    response = client.get("/api/v1/pfgp-analytics/episodio/1", params=params)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "STALE_REPORT"
 
 
 def test_billed_episode_order_still_invalidates_aliases_when_amounts_tie():
@@ -702,64 +623,13 @@ def test_pareto_denominator_precedes_truncation_and_counts_rest():
     assert financial_report(data)["concentracion"]["top10Pct"] is None
 
 
-def test_simulation_moves_entity_only_and_preserves_both_portions():
-    financial_report()
-    client = TestClient(app)
-    request = {**drilldown_params(client), "excluirTerapiaVAC": True, "insumosExcluidosManuales": ["FOAM"]}
-    response = client.post(SIMULATION_URL, json=request)
-    assert response.status_code == 200
-    result = response.json()
-    assert result["totalFacturadoOriginal"] == 200
-    assert result["totalFacturadoSimuladoPGP"] == 100
-    assert result["totalTrasladadoAEvento"] == 100
-    assert result["totalTrasladadoPaciente"] == 20
-    assert result["totalTrasladadoBruto"] == 120
-    assert result["totalFacturadoOriginal"] == result["totalFacturadoSimuladoPGP"] + result["totalTrasladadoAEvento"]
-    assert result["revision"] == request["revision"]
-    assert result["idContrato"] == 10
-    assert result["agrupadoresRecalculados"][0]["montoExcluidoPaciente"] == 20
-
-
-@pytest.mark.parametrize("failure", ["missing_entity", "missing_quantity", "missing_patient", "negative_quantity_unit", "inconsistent_gross", "exceeds_header"])
-def test_simulation_cannot_hide_invalid_or_excessive_transfers(failure):
-    data = financial_source()
-    group = data["facturado"][0]["agrupadores"][0]
-    service = group["iteracciones"][0]["servicios"][0]
-    if failure == "missing_entity": del service["valorEntidad"]
-    elif failure == "missing_quantity": del service["cantidad"]
-    elif failure == "missing_patient": del service["valorPaciente"]
-    elif failure == "negative_quantity_unit": service.update(cantidad=-2, valorEntidad=-50, valorPaciente=-10)
-    elif failure == "inconsistent_gross": service["valorTotal"] = 121
-    else: group["totalFacturado"] = 99
-    financial_report(data)
-    client = TestClient(app)
-    request = {**drilldown_params(client), "excluirTerapiaVAC": True}
-    response = client.post(SIMULATION_URL, json=request)
-    assert response.status_code == 422
-    assert response.json()["detail"]["code"] == "SCENARIO_NOT_CALCULABLE"
-    assert "NOMBRE_SINTETICO_PRIVADO" not in response.text
-
-
-def test_simulator_requires_revision_and_has_null_execution_without_ceiling():
-    data = financial_source()
-    data["facturado"][0]["agrupadores"][0]["limite"] = 0
-    financial_report(data)
-    client = TestClient(app)
-    params = drilldown_params(client)
-    result = client.post(SIMULATION_URL, json={**params, "excluirTerapiaVAC": True}).json()
-    assert result["totalTrasladadoAEvento"] == 0
-    assert result["agrupadoresRecalculados"][0]["ejecucionOriginalPct"] is None
-    del params["revision"]
-    assert client.post(SIMULATION_URL, json=params).status_code == 422
-
-
 def test_hierarchical_reconciliation_keeps_net_headers_separate_from_recovery():
     report = financial_report()
     levels = report["conciliacionNiveles"]
     expected = {"cabecera": 200, "sumaComponentes": 200, "diferencia": 0, "estado": "conciliado"}
     assert levels["contratoAgrupadores"] == expected
     assert levels["contratoEpisodios"] == expected
-    assert levels["agrupadores"] == [{**expected, "idAgrupador": 2, "nombre": "Hospitalización", "cantidadEpisodios": 1}]
+    assert levels["agrupadores"] == [{**expected, "idAgrupador": 2, "ordinalAgrupador": 1, "nombre": "Hospitalización", "cantidadEpisodios": 1}]
     assert levels["agrupadoresConciliados"] == 1
     assert levels["agrupadoresConDiferencia"] == 0
     assert levels["agrupadoresNoEvaluables"] == 0
@@ -939,14 +809,13 @@ def test_all_http_flows_reject_other_centers_before_fetch_and_send_exact_99_rang
     app.dependency_overrides[get_analytics_service] = lambda: PfgpAnalyticsService(RecordingClient(data))
     client = TestClient(app)
     report = client.get(URL).json()
-    request = {**SIMULATION_REQUEST, "idContrato": 10, "revision": report["metadata"]["revision"]}
+    request = {"inicio": "2026-10-01", "final": "2026-10-20", "centroId": 99,
+               "idContrato": 10, "revision": report["metadata"]["revision"]}
     catalog = client.get(URL.replace("dashboard", "contratos")).json()
     detail = client.get("/api/v1/pfgp-analytics/episodio/1", params=request).json()
-    simulation = client.post(SIMULATION_URL, json=request).json()
-    assert report["metadata"]["centroId"] == catalog["centroId"] == detail["centroId"] == simulation["centroId"] == 99
-    assert calls == [("2026-10-01", "2026-10-20", 99)] * 4
+    assert report["metadata"]["centroId"] == catalog["centroId"] == detail["centroId"] == 99
+    assert calls == [("2026-10-01", "2026-10-20", 99)] * 3
     for endpoint in ("dashboard", "contratos"):
         assert client.get(URL.replace("dashboard", endpoint).replace("centroId=99", "centroId=98")).status_code == 422
     assert client.get("/api/v1/pfgp-analytics/episodio/1", params={**request, "centroId": 100}).status_code == 422
-    assert client.post(SIMULATION_URL, json={**request, "centroId": 98}).status_code == 422
-    assert len(calls) == 4
+    assert len(calls) == 3

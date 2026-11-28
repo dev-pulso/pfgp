@@ -1,4 +1,5 @@
 import type { Dashboard, TemporalBasis } from "../api/schema";
+import { groupKey } from "./analytics";
 
 export function csv(rows: (string | number | null)[][]) {
   return (
@@ -36,13 +37,13 @@ export function downloadCsv(
 export function summaryRows(data: Dashboard, basis: TemporalBasis) {
   const reference = data.referenciasTemporales[basis];
   const levels = data.conciliacionNiveles;
-  const reconciledGroups = new Map(levels.agrupadores.map((g) => [g.idAgrupador, g]));
+  const reconciledGroups = new Map(levels.agrupadores.map((g) => [groupKey(g), g]));
   const groups = data.agrupadores.length ? data.agrupadores : [null];
   return [
       [
         "Centro",
-        "Inicio",
-        "Final",
+        "Inicio del período solicitado",
+        "Fin del período solicitado",
         "Código contrato",
         "Agrupador",
         "Límite COP",
@@ -65,14 +66,14 @@ export function summaryRows(data: Dashboard, basis: TemporalBasis) {
         "Diferencia absoluta sin explicar COP",
         "Concentración top 10 %",
         "Concentración decil superior %",
-        "Periodicidad presupuesto",
-        "Comparabilidad de acostado",
-        "Iteraciones API",
-        "Iteraciones JSON",
+        "Facturado y acostado combinados COP",
+        "Disponibilidad reportada COP",
+        "Episodios reportados",
+        "Episodios en el detalle",
         "Diferencia conteo",
         "Recepción de respuesta UTC",
         "Revisión del informe",
-        "Alcance del rango",
+        "Registros de ingreso en acostado",
         "Episodios analizados",
         "Servicios analizados",
         "Cabecera contractual COP",
@@ -90,15 +91,17 @@ export function summaryRows(data: Dashboard, basis: TemporalBasis) {
         "Agrupadores no evaluables",
         "Suma absoluta diferencias de agrupadores COP",
       ],
-      ...groups.map((g) => [
+    ...groups.map((g) => {
+      const balance = g ? reconciledGroups.get(groupKey(g)) : undefined;
+      return [
         data.metadata.centroId,
         data.metadata.fechaInicio,
         data.metadata.fechaFinal,
         data.metadata.codigoContrato,
         g?.nombre ?? "Sin agrupadores disponibles",
         g?.limitePresupuestal ?? null,
-        g ? reconciledGroups.get(g.idAgrupador)?.cabecera ?? null : null,
-        g && (g.limitePresupuestal ?? 0) > 0 && reconciledGroups.get(g.idAgrupador)?.cabecera != null ? g.porcentajeEjecutado : null,
+        balance?.cabecera ?? null,
+        g && (g.limitePresupuestal ?? 0) > 0 && balance?.cabecera != null ? g.porcentajeEjecutado : null,
         data.resumenFinanciero.presupuestoContractualReportado,
         basis === "dias30" ? "30 días" : "Mes calendario",
         reference?.diasReferencia ?? null,
@@ -116,14 +119,14 @@ export function summaryRows(data: Dashboard, basis: TemporalBasis) {
         data.conciliacion.montoAbsolutoSinExplicar,
         data.concentracion.top10Pct,
         data.concentracion.topDecilPct,
-        "Sin confirmar",
-        "Mismo corte supuesto por consulta compartida",
+        data.exposicion.totalCombinado,
+        data.exposicion.disponibilidadReportada,
         g?.iteracionesReportadasAPI ?? null,
         g?.iteracionesRealesJSON ?? null,
         g?.discrepanciaConteoEventos ?? null,
         data.metadata.consultaRecibidaEn,
         data.metadata.revision,
-        "Rango solicitado; fechas efectivas del origen pendientes de confirmar",
+        data.exposicion.registrosAcostado,
         data.kpisGlobales.totalEpisodiosAtendidos,
         data.auditoriaCalidadDatos.totalServiciosAnalizados,
         levels.contratoAgrupadores.cabecera,
@@ -133,15 +136,16 @@ export function summaryRows(data: Dashboard, basis: TemporalBasis) {
         levels.contratoEpisodios.sumaComponentes,
         levels.contratoEpisodios.diferencia,
         levels.contratoEpisodios.estado,
-        g ? reconciledGroups.get(g.idAgrupador)?.sumaComponentes ?? null : null,
-        g ? reconciledGroups.get(g.idAgrupador)?.diferencia ?? null : null,
-        g ? reconciledGroups.get(g.idAgrupador)?.estado ?? "no_evaluable" : "no_evaluable",
+        balance?.sumaComponentes ?? null,
+        balance?.diferencia ?? null,
+        balance?.estado ?? "no_evaluable",
         levels.agrupadoresConciliados,
         levels.agrupadoresConDiferencia,
         levels.agrupadoresNoEvaluables,
         levels.montoAbsolutoDiferenciasAgrupadores,
-      ]),
-    ];
+      ];
+    }),
+  ];
 }
 
 export function exportSummary(data: Dashboard, basis: TemporalBasis = "dias30") {

@@ -49,7 +49,7 @@ infrastructure/factories/facturado/facturas-to-contratos.ts
 
 ## Comprobaciones reproducibles
 
-La entrega incluye además el servicio y controlador **AcostadoCargos**, registrados por el parche de módulo. Consultan cargos por fecha de orden y estancia histórica con parámetros SQL, conservando los lectores anteriores. Sus criterios, campos y validaciones previas al despliegue se describen en [Acostado · cargos del período](../../docs/ACOSTADO_CARGOS.md). Si el módulo ya tiene aplicada la integración anterior, registrar únicamente estos dos componentes nuevos, sin reaplicar el parche completo.
+La vista local de [Acostado](../../docs/ACOSTADO_CARGOS.md) consume el bloque existente de la respuesta centralizada. No requiere un controlador o servicio NestJS adicional.
 
 Desde esta carpeta: `npm ci --ignore-scripts`, `npm run check` y `npm test`. Las pruebas emplean límites externos simulados y no se conectan a SQL Server. Comprueban DTO, permisos del servicio, errores, parámetros decimales, lógica transaccional, unión de códigos y agrupación por detalle. No acreditan el comportamiento de los guardas reales, el esquema, los bloqueos ni el rollback del motor: estos puntos requieren staging. El parche puede comprobarse sin aplicarlo con `git apply --check` sobre el commit indicado.
 
