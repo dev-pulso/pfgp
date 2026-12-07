@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { Episode } from "../api/schema";
 import { filterEpisodes } from "../lib/analytics";
-import { amount, count, ratio, residualAmount } from "../lib/format";
+import { amount, count, ratio, recordLabel, residualAmount } from "../lib/format";
 
 type Sort = "totalFacturadoCabecera" | "diasEstancia" | "ratioSeveridadCME";
 export default function EpisodesTable({
@@ -67,7 +67,7 @@ export default function EpisodesTable({
       <div className="section-heading">
         <div>
           <span className="eyebrow">TRAZABILIDAD DEL CORTE</span>
-          <h2>Del contrato al episodio</h2>
+          <h2>Del contrato al registro de atención</h2>
         </div>
         <span className="privacy-label">
           <ShieldCheck size={15} />
@@ -80,7 +80,7 @@ export default function EpisodesTable({
             <Search size={17} />
             <input
               type="search"
-              aria-label="Buscar episodio o agrupador"
+              aria-label="Buscar registro de atención o agrupador"
               placeholder="Buscar alias o agrupador…"
               value={search}
               onChange={(e) => {
@@ -108,16 +108,16 @@ export default function EpisodesTable({
           className="table-scroll"
           tabIndex={0}
           role="region"
-          aria-label="Tabla de episodios, desplazable horizontalmente"
+          aria-label="Tabla de registros de atención, desplazable horizontalmente"
         >
           <table className="episode-table">
             <caption className="sr-only">
-              Episodios del informe con alias temporal; seleccione Ver detalle
+              Registros de atención del informe con alias temporal; seleccione Ver detalle
               para consultar sus métricas.
             </caption>
             <thead>
               <tr>
-                <th>Episodio / agrupador</th>
+                <th>Registro de atención / agrupador</th>
                 {sortHeader("diasEstancia", "Estancia")}
                 {sortHeader("totalFacturadoCabecera", "Facturado  ")}
                 <th>Diferencia residual  </th>
@@ -135,9 +135,9 @@ export default function EpisodesTable({
                       className="text-button episode-open"
                       onClick={() => onSelect(e)}
                       aria-haspopup="dialog"
-                      aria-label={`Abrir servicios de ${e.paciente}`}
+                      aria-label={`Abrir servicios de ${recordLabel(e.consecutivoIngreso)}`}
                     >
-                      {e.paciente}
+                      {recordLabel(e.consecutivoIngreso)}
                     </button>
                     <span className="cell-secondary">{e.agrupador}</span>
                   </td>
@@ -176,7 +176,7 @@ export default function EpisodesTable({
                   <td>
                     <button
                       className="row-action"
-                      aria-label={`Ver detalle de ${e.paciente}`}
+                      aria-label={`Ver detalle de ${recordLabel(e.consecutivoIngreso)}`}
                       aria-haspopup="dialog"
                       onClick={() => onSelect(e)}
                     >
@@ -191,7 +191,7 @@ export default function EpisodesTable({
         {rows.length === 0 && (
           <div className="inline-empty">
             <Search size={24} />
-            <h3>No hay episodios que coincidan</h3>
+            <h3>No hay registros de atención que coincidan</h3>
             <p>
               Prueba otro alias o agrupador, o desactiva el filtro de alertas.
             </p>
@@ -228,6 +228,7 @@ export default function EpisodesTable({
         </div>
       </div>
       <p className="footnote">
+        Cada fila es un registro recibido dentro de un agrupador; no necesariamente una hospitalización completa.{" "}
         Los alias solo identifican filas dentro de esta consulta; no representan
         personas únicas ni permiten seguirlas entre cortes. Diferencia residual =
         detalle − facturado − recuperado; tolerancia de conciliación: $0,01.

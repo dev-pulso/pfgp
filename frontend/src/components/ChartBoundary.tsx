@@ -15,7 +15,7 @@ export default class ChartBoundary extends Component<
           <h2>No se pudieron dibujar los gráficos</h2>
           <p>
             Puedes seguir revisando las tarjetas de indicadores y la tabla de
-            episodios.
+            registros de atención.
           </p>
           <button
             className="button secondary"

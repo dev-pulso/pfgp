@@ -86,6 +86,121 @@ async function openContract(page: Page, id = 100) {
   await expect(page.locator("#acostado").getByRole("heading", { name: "Sin ingresos en acostado" })).toBeVisible();
 }
 
+test("resumen conserva el corte, las fechas, los filtros y la posición sin consultar de nuevo", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const calls = await mock(page);
+  await page.goto("/");
+  await page.getByLabel("Fecha inicial", { exact: true }).fill("2026-10-01");
+  await page.getByLabel("Fecha final", { exact: true }).fill("2026-10-30");
+  await page.getByRole("button", { name: "Aplicar período" }).click();
+  await openContract(page);
+  await page.getByRole("radio", { name: "Mes calendario", exact: true }).check();
+  const search = page.getByRole("searchbox", { name: "Buscar registro de atención o agrupador" });
+  await search.fill("Registro de atención");
+  await page.getByRole("button", { name: "Página siguiente", exact: true }).click();
+  await expect(page.getByText("Página 2 de 3", { exact: true })).toBeVisible();
+  const before = calls();
+  const position = await page.evaluate(() => { window.scrollTo({ top: 700, behavior: "instant" }); return window.scrollY; });
+  await page.getByRole("button", { name: "Ver resumen", exact: true }).evaluate((button: HTMLButtonElement) => button.click());
+  const summary = page.getByRole("region", { name: "Resumen del contrato", exact: true });
+  await expect(summary).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Resumen del contrato", exact: true })).toBeFocused();
+  await expect(summary).toContainText("1 de oct");
+  await expect(summary).toContainText("30 de oct");
+  await expect(summary).toContainText("TEST-PFGP-100");
+  await expect(summary.locator(".summary-kpis")).toContainText("$ 107.169.161");
+  await expect(summary.locator(".summary-kpis")).toContainText("$ 12.000.000");
+  await expect(summary.locator(".summary-kpis")).toContainText("$ 119.169.161");
+  await expect(summary).toContainText("Consulta recibida el");
+  await expect(summary.locator("time")).toHaveAttribute("datetime", "2026-11-05T20:30:00Z");
+  const note = summary.getByRole("note", { name: "Ten en cuenta al leer el resumen" });
+  await expect(note).toContainText("el porcentaje mostrado no debe interpretarse como ejecución mensual");
+  await expect(note).toContainText("El total mostrado puede incluir valores fuera del período seleccionado");
+  await summary.getByText("Ver presupuesto y saldo calculado", { exact: true }).click();
+  await expect(summary.locator(".summary-budget")).toContainText("$ 200.000.000");
+  await expect(summary.locator(".summary-budget")).toContainText("$ 80.830.839");
+  expect(calls()).toBe(before);
+  await page.getByRole("button", { name: "Volver al tablero", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(search).toHaveValue("Registro de atención");
+  await expect(page.getByText("Página 2 de 3", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Mes calendario", exact: true })).toBeChecked();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeCloseTo(position, 0);
+  expect(calls()).toBe(before);
+});
+
+test("resumen abre el gráfico correspondiente, permite volver con el navegador y cambia de contrato", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const calls = await mock(page);
+  await page.goto("/");
+  await openContract(page);
+  const before = calls();
+  await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+  await page.getByRole("button", { name: "Ver registros señalados", exact: true }).click();
+  await expect(page.locator("#estancia-facturacion h3")).toBeFocused();
+  await expect.poll(async () => (await page.locator("#estancia-facturacion").boundingBox())?.y).toBeCloseTo(20, 0);
+  await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Resumen del contrato", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ver resumen", exact: true })).toBeFocused();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "Resumen del contrato", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Registros de atención", exact: true }).click();
+  await expect(page.locator("#episodios h2")).toBeFocused();
+  expect(calls()).toBe(before);
+  await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+  await page.getByRole("link", { name: "Contratos", exact: true }).click();
+  await openContract(page, 101);
+  await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+  const summary = page.locator(".contract-summary");
+  await expect(summary).toContainText("TEST-PFGP-101");
+  await expect(summary).not.toContainText("TEST-PFGP-100");
+  await expect(summary.locator(".summary-kpis")).toContainText("$ 108.169.161");
+});
+
+for (const estado of ["solapamiento", "no_disponible"] as const) {
+  test(`resumen conserva importes ausentes y ceros con estado ${estado}`, async ({ page }) => {
+    const calls = await mock(page, { transform(report) {
+      Object.assign(report.exposicion, { estado, totalCombinado: null, disponibilidadCalculada: null });
+      report.conciliacionNiveles.contratoAgrupadores.cabecera = null;
+      report.exposicion.totalAcostado = 0;
+    } });
+    await page.goto("/");
+    await openContract(page);
+    const before = calls();
+    await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+    const cards = page.locator(".contract-summary .kpi");
+    await expect(cards.nth(0)).toContainText("No disponible");
+    await expect(cards.nth(1).locator(".kpi-value")).toHaveText("$ 0");
+    await expect(cards.nth(2)).toContainText("No disponible");
+    await expect(cards.nth(2)).toContainText(estado === "solapamiento" ? "Así se evita contarlos dos veces" : "Faltan datos para sumar facturación y acostado");
+    expect(calls()).toBe(before);
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`resumen accesible y sin desbordamiento a ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1100 });
+    await mock(page);
+    await page.goto("/");
+    await openContract(page);
+    await page.getByRole("button", { name: "Ver resumen", exact: true }).click();
+    await page.getByText("Ver presupuesto y saldo calculado", { exact: true }).click();
+    for (const appearance of ["light", "dark"]) {
+      await expect(page.getByRole("heading", { name: "Resumen del contrato", exact: true })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      expect(scan.violations).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`summary-${width}-${appearance}.png`), fullPage: true, animations: "disabled" });
+      if (appearance === "light") {
+        await page.getByRole("button", { name: "Activar modo oscuro" }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+        await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))));
+      }
+    }
+  });
+}
+
 for (const estado of ["disponible", "solapamiento", "no_disponible"] as const) {
   test(`facturado y acostado muestra los importes del contrato con estado ${estado}`, async ({ page }) => {
     await mock(page, { transform(report) {
@@ -212,11 +327,11 @@ test("consulta, filtros, exportación y una sola extracción al explorar", async
     page.locator(".kpi-grid").getByText("$ 107.169.161", { exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("searchbox", { name: "Buscar episodio o agrupador" })
+    .getByRole("searchbox", { name: "Buscar registro de atención o agrupador" })
     .fill("cirugia");
   await expect(page.locator(".episode-table tbody tr")).toHaveCount(4);
   await page
-    .getByRole("searchbox", { name: "Buscar episodio o agrupador" })
+    .getByRole("searchbox", { name: "Buscar registro de atención o agrupador" })
     .fill("");
   await page.getByRole("button", { name: "Página siguiente" }).click();
   await expect(page.getByText("Página 2 de 3")).toBeVisible();
@@ -238,7 +353,7 @@ test("drill-down accesible y sin identidades", async ({ page }) => {
   await page.goto("/");
   await openContract(page);
   await page
-    .getByRole("button", { name: "Ver detalle de Episodio 0001", exact: true })
+    .getByRole("button", { name: "Ver detalle de Registro de atención 0001", exact: true })
     .click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -251,11 +366,11 @@ test("drill-down accesible y sin identidades", async ({ page }) => {
   await expect(dialog).not.toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "Ver detalle de Episodio 0001",
+      name: "Ver detalle de Registro de atención 0001",
       exact: true,
     }),
   ).toBeFocused();
-  await page.getByRole("button", { name: "Revisar episodios" }).click();
+  await page.getByRole("button", { name: "Revisar registros de atención" }).click();
   await expect(
     page.getByRole("checkbox", { name: "Solo con alertas" }),
   ).toBeChecked();
@@ -266,10 +381,10 @@ test("servicios drill-down: filtros, búsqueda, paginación, teclado y responsiv
   const calls = await mock(page);
   await page.goto("/");
   await openContract(page);
-  const opener = page.getByRole("button", { name: "Abrir servicios de Episodio 0001", exact: true });
+  const opener = page.getByRole("button", { name: "Abrir servicios de Registro de atención 0001", exact: true });
   await opener.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Episodio 0001", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Registro de atención 0001", exact: true })).toBeVisible();
   await expect(dialog.locator("tbody tr")).toHaveCount(20);
   await expect(dialog.getByRole("status")).toHaveText("26 de 26 servicios");
   await dialog.getByRole("button", { name: "Página siguiente de servicios" }).click();
@@ -344,14 +459,14 @@ test("servicios drill-down: error, reintento, vacío, cancelación y corte cambi
   });
   await page.goto("/");
   await openContract(page, 101);
-  const opener = page.getByRole("button", { name: "Ver detalle de Episodio 0001", exact: true });
+  const opener = page.getByRole("button", { name: "Ver detalle de Registro de atención 0001", exact: true });
   await opener.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toContainText("No se pudo consultar Eklipse");
   await expect(dialog.getByText("ERROR_REMOTO_PRIVADO")).toHaveCount(0);
   mode = "empty";
   await dialog.getByRole("button", { name: "Reintentar detalle" }).click();
-  await expect(dialog.getByRole("heading", { name: "Este episodio no tiene servicios reportados" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Este registro de atención no tiene servicios reportados" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cerrar detalle" }).click();
   mode = "slow";
   await opener.click();
@@ -359,10 +474,10 @@ test("servicios drill-down: error, reintento, vacío, cancelación y corte cambi
   await expect.poll(() => requests).toBe(3);
   await page.keyboard.press("Escape");
   mode = "normal";
-  await page.getByRole("button", { name: "Abrir servicios de Episodio 0024", exact: true }).click();
+  await page.getByRole("button", { name: "Abrir servicios de Registro de atención 0024", exact: true }).click();
   await expect(dialog.locator("tbody tr")).toHaveCount(20);
   await page.waitForTimeout(800);
-  await expect(dialog.getByRole("heading", { name: "Episodio 0024", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Registro de atención 0024", exact: true })).toBeVisible();
   await expect(dialog.getByText("NO_MOSTRAR_EPISODIO_ANTERIOR")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Cerrar detalle" }).click();
   mode = "stale";
@@ -430,7 +545,7 @@ test("colecciones vacías no dibujan datos ficticios", async ({ page }) => {
     page.getByText("No hay observaciones suficientes para este gráfico."),
   ).toHaveCount(6);
   await expect(
-    page.getByRole("heading", { name: "No hay episodios que coincidan" }),
+    page.getByRole("heading", { name: "No hay registros de atención que coincidan" }),
   ).toBeVisible();
 });
 
@@ -448,7 +563,7 @@ for (const size of [
     await openContract(page);
     await expect(page.locator(".chart-card svg")).toHaveCount(6);
     await expect(
-      page.getByRole("heading", { name: "Del contrato al episodio" }),
+      page.getByRole("heading", { name: "Del contrato al registro de atención" }),
     ).toBeVisible();
     const overflow = await page.evaluate(() => ({
       width: innerWidth,
@@ -521,7 +636,7 @@ test("referencias temporales y CSV cambian sobre el mismo corte", async ({ page 
   expect(csv).toContain("Recepción de respuesta UTC");
   expect(csv).toContain('"2026-11-05T20:30:00Z"');
   expect(csv).toContain("Estado contrato frente a agrupadores");
-  expect(csv).toContain("Estado agrupador frente a episodios");
+  expect(csv).toContain("Estado agrupador frente a registros de atención");
   expect(csv).toContain("Suma absoluta diferencias de agrupadores COP");
   expect(csv).not.toContain("Episodio 0001");
   expect(calls()).toBe(before);
@@ -541,16 +656,16 @@ test("calendario no disponible entre meses y conciliación residual", async ({ p
   await expect(page.getByText("El rango abarca más de un mes calendario.")).toBeVisible();
   await expect(page.locator(".reconciliation-summary")).toContainText("23 conciliados de 24 evaluables");
   await expect(page.locator(".reconciliation-summary")).toContainText("$ 50.000");
-  const search = page.getByRole("searchbox", { name: "Buscar episodio o agrupador" });
-  await search.fill("Episodio 0001");
+  const search = page.getByRole("searchbox", { name: "Buscar registro de atención o agrupador" });
+  await search.fill("Registro de atención 0001");
   await expect(page.locator(".episode-table tbody tr")).toContainText("Conciliado");
-  await page.getByRole("button", { name: "Ver detalle de Episodio 0001", exact: true }).click();
+  await page.getByRole("button", { name: "Ver detalle de Registro de atención 0001", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Diferencia residual", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Recuperación reportada", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Conciliado", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await search.fill("Episodio 0002");
+  await search.fill("Registro de atención 0002");
   await expect(page.locator(".episode-table tbody tr")).toContainText("Por conciliar");
   await expect(page.locator(".episode-table tbody tr")).toContainText("$ 50.000");
   await page.getByRole("checkbox", { name: "Solo con alertas" }).check();
@@ -582,7 +697,7 @@ test("muestra las fechas solo en Período de análisis y avisa cuando hay cambio
   await expect(page.locator(".filter-notice")).not.toContainText("2026");
   await page.getByRole("radio", { name: "Mes calendario", exact: true }).check();
   expect(calls()).toBe(before);
-  await expect(page.locator(".executive-kpis")).toContainText("24 episodios");
+  await expect(page.locator(".executive-kpis")).toContainText("24 registros de atención");
   await expect(page.locator(".executive-kpis")).toContainText("1.284 servicios");
 });
 
@@ -613,7 +728,7 @@ test("conciliación por niveles conserva diferencias opuestas aunque los episodi
   await expect(levels.getByRole("heading", { name: "Conciliación entre niveles", exact: true })).toBeVisible();
   const contractTable = page.getByRole("region", { name: "Conciliación del contrato", exact: true });
   await expect(contractTable.getByRole("row").filter({ hasText: "Contrato → agrupadores" })).toContainText("Conciliado");
-  await expect(contractTable.getByRole("row").filter({ hasText: "Contrato → episodios" })).toContainText("Conciliado");
+  await expect(contractTable.getByRole("row").filter({ hasText: "Contrato → registros de atención" })).toContainText("Conciliado");
   await expect(levels.locator(".level-reconciliation-total strong")).toHaveText("$ 200");
   await page.getByText("Ver conciliación monetaria por agrupador", { exact: true }).click();
   const groups = page.getByRole("region", { name: "Conciliación monetaria por agrupador", exact: true });
@@ -644,7 +759,7 @@ test("conciliación por niveles identifica bases ausentes sin presentar ceros co
   const incomplete = contractTable.getByRole("row").filter({ hasText: "Contrato → agrupadores" });
   await expect(incomplete).toContainText("No evaluable");
   await expect(incomplete).not.toContainText("Conciliado");
-  await expect(contractTable.getByRole("row").filter({ hasText: "Contrato → episodios" })).toContainText("Conciliado");
+  await expect(contractTable.getByRole("row").filter({ hasText: "Contrato → registros de atención" })).toContainText("Conciliado");
   await page.getByText("Ver conciliación monetaria por agrupador", { exact: true }).click();
   const row = page.getByRole("region", { name: "Conciliación monetaria por agrupador", exact: true }).getByRole("row").filter({ hasText: "Cirugía" });
   await expect(row).toContainText("No evaluable");

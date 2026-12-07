@@ -1,4 +1,13 @@
 import type { Dashboard, Episode, Group } from "../api/schema";
+import { recordLabel } from "./format";
+
+export function groupsAheadOfReference(groups: Group[], reference: number | null | undefined) {
+  return groups.filter((g) => reference != null && g.limitePresupuestal != null && g.limitePresupuestal > 0 && g.porcentajeEjecutado != null && g.porcentajeEjecutado > reference);
+}
+
+export function groupsAboveContractedCme(groups: Group[]) {
+  return groups.filter((g) => g.cmeContratado != null && g.cmeContratado > 0 && g.cmeRealPromedio != null && g.cmeRealPromedio > g.cmeContratado);
+}
 
 export function groupKey(group: Pick<Group, "idAgrupador" | "ordinalAgrupador">) {
   return group.ordinalAgrupador != null ? `fila-${group.ordinalAgrupador}` : `id-${group.idAgrupador}`;
@@ -68,7 +77,7 @@ export function filterEpisodes(
   const query = normalize(search.trim());
   return episodes.filter(
     (e) =>
-      normalize(`${e.paciente} ${e.agrupador}`).includes(query) &&
+      normalize(`${recordLabel(e.consecutivoIngreso)} ${e.paciente} ${e.agrupador}`).includes(query) &&
       (!onlyAlerts ||
         (e.discrepanciaResidual != null && Math.abs(e.discrepanciaResidual) > 0.01) ||
         (e.ratioSeveridadCME != null && e.ratioSeveridadCME > 1.5)),

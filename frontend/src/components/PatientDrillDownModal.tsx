@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { DashboardError, fetchPatientDrillDown } from "../api/dashboard";
-import { amount, count, ratio, residualAmount } from "../lib/format";
+import { amount, count, ratio, recordLabel, residualAmount } from "../lib/format";
 
 interface DrillDownProps {
   consecutivoIngreso: number | null;
@@ -100,7 +100,7 @@ export function PatientDrillDownModal({
   }) ?? [];
   const pages = Math.max(1, Math.ceil(services.length / pageSize));
   const activePage = Math.min(page, pages);
-  const alias = `Episodio ${String(consecutivoIngreso).padStart(4, "0")}`;
+  const alias = recordLabel(consecutivoIngreso);
 
   return (
     <dialog
@@ -135,7 +135,7 @@ export function PatientDrillDownModal({
         <header className="dialog-head drilldown-header">
           <div>
             <span className="eyebrow">TRAZABILIDAD DE SERVICIOS · CONTRATO {idContrato}</span>
-            <h2 id="drilldown-title">{episode?.paciente ?? alias}</h2>
+            <h2 id="drilldown-title">{alias}</h2>
             <p>{episode?.agrupador ?? "Detalle del corte seleccionado"}</p>
           </div>
           <button className="icon-button" aria-label="Cerrar detalle" onClick={onClose}>
@@ -152,7 +152,7 @@ export function PatientDrillDownModal({
             <div className="drilldown-state" role="status">
               <RefreshCw className="spinning" size={25} aria-hidden="true" />
               <h3>Cargando trazabilidad…</h3>
-              <p>Consultando y auditando los servicios de este episodio.</p>
+              <p>Consultando y auditando los servicios de este registro de atención.</p>
             </div>
           )}
           {query.isError && (
@@ -229,8 +229,8 @@ export function PatientDrillDownModal({
                   <p>
                     <strong>Hallazgo de integridad:</strong>{" "}
                     {data.auditoriaEpisodio.serviciosDuplicados === 1
-                      ? "Un registro repite un ID de servicio dentro de este episodio."
-                      : `${count(data.auditoriaEpisodio.serviciosDuplicados)} registros repiten un ID de servicio dentro de este episodio.`}{" "}
+                      ? "Un registro repite un ID de servicio dentro de este registro de atención."
+                      : `${count(data.auditoriaEpisodio.serviciosDuplicados)} registros repiten un ID de servicio dentro de este registro de atención.`}{" "}
                     Los importes se muestran sin descontar repeticiones.
                   </p>
                 </div>
@@ -323,7 +323,7 @@ export function PatientDrillDownModal({
                 {services.length === 0 && (
                   <div className="inline-empty" role="status">
                     <Search size={24} aria-hidden="true" />
-                    <h3>{data.servicios.length ? "No hay servicios que coincidan" : "Este episodio no tiene servicios reportados"}</h3>
+                    <h3>{data.servicios.length ? "No hay servicios que coincidan" : "Este registro de atención no tiene servicios reportados"}</h3>
                     {data.servicios.length > 0 && <p>Prueba otro término o selecciona Todos.</p>}
                   </div>
                 )}

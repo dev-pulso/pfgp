@@ -2,7 +2,15 @@
 
 La interfaz actual se centra en facturación, acostado y detalle de servicios.
 
-Actualizado el **5 de noviembre de 2026**. La aplicación consulta Eklipse por rango y contrato, con centro 99. El archivo local analizado sirve para comprobar agregados; no es un respaldo de la aplicación ni un fixture de pruebas.
+## Vista de resumen y nombres de presentación
+
+El botón **Ver resumen** abre **Resumen del contrato** sin sustituir el tablero existente. Reutiliza el mismo objeto de datos, contrato, período, referencia temporal y `corteId`; no solicita otro corte ni recalcula los importes del backend. Sus hallazgos utilizan las mismas funciones de comparación presupuestal, CME e IQR que los gráficos.
+
+La vista muestra facturación reportada, acostado y total combinado, contexto de recepción en Bogotá, limitaciones de interpretación y accesos a los gráficos, auditoría y tablas existentes. **Volver al tablero** restaura la posición y conserva los filtros y la paginación. Los importes ausentes y el solapamiento entre facturado y acostado mantienen el tratamiento del tablero.
+
+Los nombres de presentación y los encabezados del CSV usan **Registro de atención**, **Facturación promedio por registro** y **Saldo presupuestal calculado** en lugar de episodio, CME real y disponibilidad combinada. Los nombres técnicos del API, sus validaciones y las fórmulas permanecen iguales. Cada registro de atención corresponde a un elemento de `iteracciones` dentro de un agrupador; no acredita una persona única ni una hospitalización completa. Los alias de pantalla se forman con el mismo ordinal local.
+
+Actualizado el **7 de diciembre de 2026**. La aplicación consulta Eklipse por rango y contrato, con centro 99. El archivo local analizado sirve para comprobar agregados; no es un respaldo de la aplicación ni un fixture de pruebas.
 
 El usuario confirmó que `centroId=99` es obligatorio para todas las consultas: catálogo, dashboard, acostado y detalle de episodios. El centro es fijo; el backend rechaza cualquier otro valor antes de consultar el origen.
 

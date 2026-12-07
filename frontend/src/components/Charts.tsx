@@ -12,8 +12,8 @@ import {
 import { SVGRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
 import type { Dashboard, Episode, TemporalBasis } from "../api/schema";
-import { amount, count, percent, shortMoney } from "../lib/format";
-import { groupKey, outlierIds, pareto } from "../lib/analytics";
+import { amount, count, percent, recordLabel, shortMoney } from "../lib/format";
+import { groupKey, groupsAheadOfReference, groupsAboveContractedCme, outlierIds, pareto } from "../lib/analytics";
 
 echarts.use([
   BarChart,
@@ -38,6 +38,7 @@ const escape = (text: string) =>
   );
 
 function ChartCard({
+  id,
   label,
   title,
   note,
@@ -47,6 +48,7 @@ function ChartCard({
   onClick,
   height = 290,
 }: {
+  id?: string;
   label: string;
   title: string;
   note: string;
@@ -57,7 +59,7 @@ function ChartCard({
   height?: number;
 }) {
   return (
-    <article className="card chart-card">
+    <article id={id} className="card chart-card">
       <div className="chart-head">
         <span className="eyebrow">{label}</span>
         <h3>{title}</h3>
@@ -144,16 +146,8 @@ export default function Charts({
     [data.agrupadores],
   );
   const reference = data.referenciasTemporales[basis];
-  const ahead = groups.filter(
-    (g) => reference?.avanceReferenciaPct != null && g.limitePresupuestal != null && g.limitePresupuestal > 0 && g.porcentajeEjecutado != null && g.porcentajeEjecutado > reference.avanceReferenciaPct,
-  ).length;
-  const aboveCme = groups.filter(
-    (g) =>
-      g.cmeContratado != null &&
-      g.cmeContratado > 0 &&
-      g.cmeRealPromedio != null &&
-      g.cmeRealPromedio > g.cmeContratado,
-  ).length;
+  const ahead = groupsAheadOfReference(groups, reference?.avanceReferenciaPct).length;
+  const aboveCme = groupsAboveContractedCme(groups).length;
   const outliers = useMemo(() => outlierIds(data.episodios), [data.episodios]);
   const observations = useMemo(() => new Map(groups.map(g => [groupKey(g), g.cantidadObservaciones])), [groups]);
   const costs = useMemo(() => pareto(data.paretoCostos, data.paretoUniverso), [data.paretoCostos, data.paretoUniverso]);
@@ -169,7 +163,7 @@ export default function Charts({
     };
     const g = groups[p.dataIndex];
     if (!g) return "";
-    return `<b>${escape(g.nombre)}</b><br/>${cme ? `Contratado: ${amount(g.cmeContratado)}<br/>Real: ${amount(g.cmeRealPromedio)}` : `Ejecución: ${percent((g.limitePresupuestal ?? 0) > 0 ? g.porcentajeEjecutado : null)}<br/>Facturado: ${amount(g.totalFacturado)}`}`;
+    return `<b>${escape(g.nombre)}</b><br/>${cme ? `Contratado: ${amount(g.cmeContratado)}<br/>Facturación promedio: ${amount(g.cmeRealPromedio)}` : `Ejecución: ${percent((g.limitePresupuestal ?? 0) > 0 ? g.porcentajeEjecutado : null)}<br/>Facturado: ${amount(g.totalFacturado)}`}`;
   };
   const execution: EChartsOption = {
     ...base,
@@ -271,7 +265,7 @@ export default function Charts({
       },
       {
         type: "bar",
-        name: "CME real",
+        name: "Facturación promedio por registro",
         data: groups.map((g) =>
           g.iteracionesRealesJSON > 0 ? g.cmeRealPromedio : null,
         ),
@@ -314,13 +308,13 @@ export default function Charts({
           (e) => e.consecutivoIngreso === p.data.episodeId,
         );
         return e
-          ? `<b>${escape(e.paciente)}</b><br/>Estancia: ${count(e.diasEstancia)} días<br/>Facturado: ${amount(e.totalFacturadoCabecera)}<br/>${outliers.has(e.consecutivoIngreso) ? "Atípico por facturación · " : ""}Seleccionar para ver detalle`
+          ? `<b>${escape(recordLabel(e.consecutivoIngreso))}</b><br/>Estancia: ${count(e.diasEstancia)} días<br/>Facturado: ${amount(e.totalFacturadoCabecera)}<br/>${outliers.has(e.consecutivoIngreso) ? "Atípico por facturación · " : ""}Seleccionar para ver detalle`
           : "";
       },
     },
     series: [false, true].map((isOutlier) => ({
       type: "scatter" as const,
-      name: isOutlier ? "Atípico (IQR)" : "Episodio",
+      name: isOutlier ? "Atípico (IQR)" : "Registro de atención",
       symbol: isOutlier ? "diamond" : "circle",
       symbolSize: isOutlier ? 13 : 9,
       itemStyle: {
@@ -428,8 +422,8 @@ export default function Charts({
     ],
   };
   const concentrationRows = [
-    { label: "10 episodios principales", count: data.concentracion.cantidadTop10, value: data.concentracion.top10Pct },
-    { label: "10 % superior de episodios", count: data.concentracion.cantidadTopDecil, value: data.concentracion.topDecilPct },
+    { label: "10 registros de atención principales", count: data.concentracion.cantidadTop10, value: data.concentracion.top10Pct },
+    { label: "10 % superior de registros de atención", count: data.concentracion.cantidadTopDecil, value: data.concentracion.topDecilPct },
   ];
   const concentration: EChartsOption = {
     ...base,
@@ -440,10 +434,10 @@ export default function Charts({
     tooltip: { ...base.tooltip, formatter: (params) => {
       const p = (Array.isArray(params) ? params[0] : params) as { dataIndex: number };
       const row = concentrationRows[p.dataIndex];
-      return row ? `<b>${row.label}</b><br/>${count(row.count)} episodios: ${percent(row.value)}` : "";
+      return row ? `<b>${row.label}</b><br/>${count(row.count)} registros de atención: ${percent(row.value)}` : "";
     } },
     series: [
-      { type: "bar", stack: "participacion", name: "Episodios seleccionados", data: concentrationRows.map((r) => r.value), itemStyle: { color: palette.blue }, barMaxWidth: 28 },
+      { type: "bar", stack: "participacion", name: "Registros de atención seleccionados", data: concentrationRows.map((r) => r.value), itemStyle: { color: palette.blue }, barMaxWidth: 28 },
       { type: "bar", stack: "participacion", name: "Resto", data: concentrationRows.map((r) => r.value == null ? null : 100 - r.value), itemStyle: { color: palette.gray }, barMaxWidth: 28 },
     ],
   };
@@ -460,6 +454,7 @@ export default function Charts({
       </div>
       <div className="charts-grid">
         <ChartCard
+          id="ejecucion-presupuestal"
           label="01 · EJECUCIÓN PRESUPUESTAL"
           title={
             ahead
@@ -497,9 +492,10 @@ export default function Charts({
           </table>
         </ChartCard>
         <ChartCard
-          label="02 · COSTO MEDIO POR EVENTO"
+          id="facturacion-promedio"
+          label="02 · FACTURACIÓN PROMEDIO POR REGISTRO"
           title={`${aboveCme} agrupador${aboveCme === 1 ? "" : "es"} por encima del CME contratado`}
-          note="El costo medio por evento se calcula dividiendo el facturado del agrupador entre sus episodios registrados."
+          note="Facturado del agrupador / registros de atención recibidos. Se compara con el CME contratado; no representa el costo real de prestar la atención."
           option={cme}
           empty={!groups.length}
         >
@@ -507,8 +503,8 @@ export default function Charts({
             <thead>
               <tr>
                 <th>Agrupador</th>
-                <th>Contratado COP</th>
-                <th>Real COP</th>
+                <th>CME contratado COP</th>
+                <th>Facturación promedio COP</th>
                 <th>Mediana COP</th>
                 <th>Percentil 90 COP</th>
                 <th>Observaciones</th>
@@ -533,13 +529,14 @@ export default function Charts({
           </table>
         </ChartCard>
         <ChartCard
+          id="estancia-facturacion"
           label="03 · ESTANCIA Y FACTURACIÓN"
           title={
             outliers.size
-              ? `${outliers.size} episodio${outliers.size === 1 ? "" : "s"} con facturación atípica`
+              ? `${outliers.size} registro${outliers.size === 1 ? "" : "s"} de atención con facturación atípica`
               : "Cómo se distribuye la facturación por estancia"
           }
-          note="Atípico dentro de su agrupador: facturado > Q3 + 1,5 × IQR (mínimo 4 observaciones). Los días de estancia corresponden al valor registrado en el episodio. Selecciona un punto o usa la tabla para abrir el detalle."
+          note="Atípico dentro de su agrupador: facturado > Q3 + 1,5 × IQR (mínimo 4 observaciones). La estancia corresponde a los días reportados para ese registro de atención. Selecciona un punto o usa la tabla para abrir el detalle."
           option={scatter}
           empty={!data.episodios.length}
           onClick={(p) => {
@@ -552,7 +549,7 @@ export default function Charts({
           <table>
             <thead>
               <tr>
-                <th>Episodio</th>
+                <th>Registro de atención</th>
                 <th>Agrupador / muestra</th>
                 <th>Días</th>
                 <th>Facturado COP</th>
@@ -564,7 +561,7 @@ export default function Charts({
                 <tr key={e.consecutivoIngreso}>
                   <td>
                     <button className="text-button" onClick={() => onSelect(e)}>
-                      {e.paciente}
+                      {recordLabel(e.consecutivoIngreso)}
                     </button>
                   </td>
                   <td>{e.agrupador}<span className="cell-secondary">{count(observations.get(groupKey(e)) ?? 0)} observaciones</span></td>
@@ -622,10 +619,10 @@ export default function Charts({
             <tbody>{groups.map((g) => <tr key={groupKey(g)}><td>{g.nombre}</td><td>{amount(g.efectoVolumen)}</td><td>{amount(g.efectoValor)}</td><td>{amount(g.diferenciaPresupuestoImplicito)}</td><td>{amount(g.totalFacturado == null || g.limitePresupuestal == null ? null : g.totalFacturado - g.limitePresupuestal)}</td></tr>)}</tbody>
           </table>
         </ChartCard>
-        <ChartCard label="06 · CONCENTRACIÓN DE FACTURACIÓN" title="Qué parte se concentra en pocos episodios"
-          note={`Denominador: ${amount(data.concentracion.totalFacturadoEpisodios)} de cabeceras de ${count(data.concentracion.cantidadEpisodios)} episodios. Son dos selecciones independientes que pueden superponerse; no se suman. El 10 % superior redondea su cantidad hacia arriba.`}
+        <ChartCard label="06 · CONCENTRACIÓN DE FACTURACIÓN" title="Qué parte se concentra en pocos registros de atención"
+          note={`Denominador: ${amount(data.concentracion.totalFacturadoEpisodios)} de cabeceras de ${count(data.concentracion.cantidadEpisodios)} registros de atención. Son dos selecciones independientes que pueden superponerse; no se suman. El 10 % superior redondea su cantidad hacia arriba.`}
           option={concentration} empty={concentrationRows.every((r) => r.value == null)}>
-          <table><thead><tr><th>Selección</th><th>Episodios</th><th>Participación</th><th>Resto</th></tr></thead>
+          <table><thead><tr><th>Selección</th><th>Registros de atención</th><th>Participación</th><th>Resto</th></tr></thead>
             <tbody>{concentrationRows.map((row) => <tr key={row.label}><td>{row.label}</td><td>{count(row.count)}</td><td>{percent(row.value)}</td><td>{percent(row.value == null ? null : 100 - row.value)}</td></tr>)}</tbody>
           </table>
         </ChartCard>

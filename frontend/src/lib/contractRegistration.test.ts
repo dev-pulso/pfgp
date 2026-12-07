@@ -27,6 +27,8 @@ describe("Ruta del formulario", () => {
   it("reconoce el enlace directo y conserva las anclas existentes", () => {
     expect(routeForHash("#/contratos/nuevo")).toBe("new-contract");
     expect(routeForHash("#/contratos/nuevo/")).toBe("new-contract");
+    expect(routeForHash("#/contratos/resumen")).toBe("contract-summary");
+    expect(routeForHash("#/contratos/resumen/")).toBe("contract-summary");
     for (const hash of ["", "#contratos", "#analisis", "#auditoria", "#/otra-ruta"])
       expect(routeForHash(hash)).toBe("dashboard");
   });

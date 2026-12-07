@@ -60,7 +60,7 @@ export default function AuditPanel({
       title: "Agrupadores con conteos distintos",
       value: `${count(totalGap)} de diferencia absoluta`,
       detail:
-        "Compara la cantidad de episodios reportados con el número de episodios en el detalle.",
+        "Compara la cantidad de registros de atención reportados con el número de registros de atención en el detalle.",
     },
   ];
   return (
@@ -77,7 +77,7 @@ export default function AuditPanel({
       <div className="card level-reconciliation">
         <div className="level-reconciliation-heading">
           <div>
-            <span className="eyebrow">CONTRATO, AGRUPADORES Y EPISODIOS</span>
+            <span className="eyebrow">CONTRATO, AGRUPADORES Y REGISTROS DE ATENCIÓN</span>
             <h3>Conciliación entre niveles</h3>
             <p>Compara la facturación de cada cabecera con sus componentes. Diferencia = suma de componentes − cabecera; tolerancia $0,01.</p>
           </div>
@@ -88,11 +88,11 @@ export default function AuditPanel({
         </div>
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Conciliación del contrato">
           <table className="balance-table">
-            <caption className="sr-only">Facturación del contrato frente a agrupadores y episodios. Importes en COP.</caption>
+            <caption className="sr-only">Facturación del contrato frente a agrupadores y registros de atención. Importes en COP.</caption>
             <thead><tr><th scope="col">Relación</th><th scope="col">Cabecera COP</th><th scope="col">Suma de componentes COP</th><th scope="col">Diferencia COP</th><th scope="col">Estado</th></tr></thead>
             <tbody>
               <tr><th scope="row">Contrato → agrupadores</th><BalanceCells balance={levels.contratoAgrupadores} /></tr>
-              <tr><th scope="row">Contrato → episodios</th><BalanceCells balance={levels.contratoEpisodios} /></tr>
+              <tr><th scope="row">Contrato → registros de atención</th><BalanceCells balance={levels.contratoEpisodios} /></tr>
             </tbody>
           </table>
         </div>
@@ -104,8 +104,8 @@ export default function AuditPanel({
           <summary>Ver conciliación monetaria por agrupador</summary>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Conciliación monetaria por agrupador">
             <table className="balance-table">
-              <caption className="sr-only">Cabecera de cada agrupador frente a la suma de cabeceras de sus episodios. Importes en COP.</caption>
-              <thead><tr><th scope="col">Agrupador</th><th scope="col">Episodios</th><th scope="col">Cabecera COP</th><th scope="col">Suma de episodios COP</th><th scope="col">Diferencia COP</th><th scope="col">Estado</th></tr></thead>
+              <caption className="sr-only">Cabecera de cada agrupador frente a la suma de cabeceras de sus registros de atención. Importes en COP.</caption>
+              <thead><tr><th scope="col">Agrupador</th><th scope="col">Registros de atención</th><th scope="col">Cabecera COP</th><th scope="col">Suma de registros de atención COP</th><th scope="col">Diferencia COP</th><th scope="col">Estado</th></tr></thead>
               <tbody>
                 {levels.agrupadores.map((group) => (
                   <tr key={groupKey(group)}>
@@ -119,17 +119,17 @@ export default function AuditPanel({
             </table>
           </div>
         </details>
-        <p className="level-reconciliation-method">N/D indica un importe no disponible. La conciliación del contrato no sustituye la revisión de cada agrupador ni la comparación de episodios con servicios.</p>
+        <p className="level-reconciliation-method">N/D indica un importe no disponible. La conciliación del contrato no sustituye la revisión de cada agrupador ni la comparación de registros de atención con servicios.</p>
       </div>
       <div className="card reconciliation-summary">
         <div>
-          <span className="eyebrow">CONCILIACIÓN EPISODIO → SERVICIOS</span>
-          <h3>{percent(data.conciliacion.porcentajeConciliadoPct)} de episodios evaluables conciliados</h3>
+          <span className="eyebrow">CONCILIACIÓN REGISTRO DE ATENCIÓN → SERVICIOS</span>
+          <h3>{percent(data.conciliacion.porcentajeConciliadoPct)} de registros de atención evaluables conciliados</h3>
           <p>{count(data.conciliacion.episodiosConciliados)} conciliados de {count(data.conciliacion.episodiosEvaluables)} evaluables · {count(data.conciliacion.episodiosNoEvaluables)} no evaluables.</p>
         </div>
         <div>
           <strong className={data.conciliacion.episodiosConDiferencia ? "integrity-warning" : ""}>{residualAmount(data.conciliacion.montoAbsolutoSinExplicar)}</strong>
-          <p>Monto absoluto sin explicar en {count(data.conciliacion.episodiosConDiferencia)} episodios.</p>
+          <p>Monto absoluto sin explicar en {count(data.conciliacion.episodiosConDiferencia)} registros de atención.</p>
         </div>
         <p className="reconciliation-method">Detalle − facturado − recuperado. Tolerancia: $0,01. La recuperación explica diferencias de base; no acredita recaudo efectivo.</p>
       </div>
@@ -161,7 +161,7 @@ export default function AuditPanel({
           saltos de línea detectados en origen.
         </span>
         <button className="text-button" onClick={onReview}>
-          Revisar episodios <ArrowRight size={15} />
+          Revisar registros de atención <ArrowRight size={15} />
         </button>
       </div>
       {different.length > 0 && (
@@ -177,8 +177,8 @@ export default function AuditPanel({
               <thead>
                 <tr>
                   <th>Agrupador</th>
-                  <th>Episodios reportados</th>
-                  <th>Episodios en el detalle</th>
+                  <th>Registros de atención reportados</th>
+                  <th>Registros de atención en el detalle</th>
                   <th>Diferencia con signo</th>
                 </tr>
               </thead>

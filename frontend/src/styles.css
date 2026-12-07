@@ -27,6 +27,37 @@
 .back-contracts {
   margin: -5px 0 18px;
 }
+.page-actions, .summary-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.page-actions { justify-content: flex-end; }
+.summary-context { padding: 20px; margin-bottom: 18px; }
+.summary-context h2 { font-size: 16px; margin: 7px 0; }
+.summary-context p { font-size: 12px; line-height: 1.8; }
+.contract-summary .summary-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summary-notice { padding: 16px 20px; margin: 20px 0 26px; border-radius: 11px; background: var(--accent-soft); color: var(--text); }
+.summary-notice h2 { font-size: 13px; margin-bottom: 7px; }
+.summary-notice p + p { margin-top: 7px; }
+.summary-notice p, .summary-budget > p { font-size: 12px; line-height: 1.7; }
+.summary-finding { padding: 18px 20px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.summary-finding + .summary-finding { border-top: 1px solid var(--border); }
+.summary-finding > div { min-width: 0; }
+.summary-finding h3 { font-size: 13px; line-height: 1.6; }
+.summary-finding p { color: var(--muted); font-size: 12px; line-height: 1.7; margin-top: 5px; }
+.summary-finding .button { flex-shrink: 0; }
+.summary-budget { margin: 20px 0; padding: 4px 20px 14px; }
+.summary-budget .financial-facts { padding: 8px 0; }
+.summary-budget > p { color: var(--muted); }
+.chart-card[id] { scroll-margin-top: 20px; }
+@media (max-width: 700px) {
+  .contract-summary .summary-kpis { grid-template-columns: minmax(0, 1fr); }
+  .summary-finding { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .page-actions { justify-content: flex-start; }
+  .summary-detail-actions { align-items: stretch; flex-direction: column; }
+}
 .catalog-mobile-label {
   display: none;
 }

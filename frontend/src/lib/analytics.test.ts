@@ -136,8 +136,8 @@ describe("Interpretación de datos", () => {
     expect(column("Disponibilidad reportada COP")).toBe(report.exposicion.disponibilidadReportada);
     expect(column("Registros de ingreso en acostado")).toBe(report.exposicion.registrosAcostado);
     expect(csv(rows)).not.toMatch(/\bsupuesto\b|sin confirmar|pendientes de confirmar/i);
-    expect(column("Diferencia episodios menos agrupador COP")).toBe(0.02);
-    expect(column("Diferencia episodios menos agrupador COP", 2)).toBe(-0.02);
+    expect(column("Diferencia registros de atención menos agrupador COP")).toBe(0.02);
+    expect(column("Diferencia registros de atención menos agrupador COP", 2)).toBe(-0.02);
     expect(column("Suma absoluta diferencias de agrupadores COP")).toBe(0.04);
     expect(column("Estado contrato frente a agrupadores")).toBe("conciliado");
     expect(csv(rows)).not.toContain("Episodio 0001");
@@ -167,6 +167,6 @@ describe("Interpretación de datos", () => {
     const rows = summaryRows(report, "dias30");
     expect(rows[1][rows[0].indexOf("Facturado COP")]).toBeNull();
     expect(rows[1][rows[0].indexOf("Ejecución %")]).toBeNull();
-    expect(rows[1][rows[0].indexOf("Estado agrupador frente a episodios")]).toBe("no_evaluable");
+    expect(rows[1][rows[0].indexOf("Estado agrupador frente a registros de atención")]).toBe("no_evaluable");
   });
 });

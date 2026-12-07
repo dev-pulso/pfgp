@@ -43,7 +43,7 @@ async function requestJson(path: string, options: RequestInit) {
     throw new DashboardError(
       "empty",
       path.startsWith("episodio/")
-        ? "El episodio ya no está disponible en este corte. Cierra el detalle y actualiza el informe."
+        ? "El registro de atención ya no está disponible en este corte. Cierra el detalle y actualiza el informe."
         : "El contrato o período ya no está disponible. Vuelve al listado y actualiza la consulta.",
     );
   let errorCode: unknown;
@@ -130,7 +130,7 @@ export async function fetchPatientDrillDown(
   ) {
     throw new DashboardError(
       "invalid",
-      "El detalle no coincide con el episodio, contrato o corte solicitado. Actualiza el informe.",
+      "El detalle no coincide con el registro de atención, contrato o corte solicitado. Actualiza el informe.",
     );
   }
   return parsed.data;

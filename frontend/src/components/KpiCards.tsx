@@ -14,7 +14,7 @@ export default function KpiCards({ data, basis }: { data: Dashboard; basis: Temp
         <article className="card kpi kpi-billing">
           <div className="kpi-label"><Wallet size={17} /><h3>Facturación del contrato</h3></div>
           <strong className="kpi-value">{amount(facturado)}</strong>
-          <span className="kpi-note">{count(k.totalEpisodiosAtendidos)} episodios · {count(data.auditoriaCalidadDatos.totalServiciosAnalizados)} servicios</span>
+          <span className="kpi-note">{count(k.totalEpisodiosAtendidos)} registros de atención · {count(data.auditoriaCalidadDatos.totalServiciosAnalizados)} servicios</span>
         </article>
         <article className="card kpi">
           <div className="kpi-label"><Wallet size={17} /><h3>Presupuesto reportado</h3></div>
@@ -34,7 +34,7 @@ export default function KpiCards({ data, basis }: { data: Dashboard; basis: Temp
           {e.registrosAcostado != null && <span className="kpi-caption">{count(e.registrosAcostado)} registros de ingreso</span>}
         </article>
         <article className="card kpi">
-          <div className="kpi-label"><Wallet size={17} /><h3>Disponibilidad combinada</h3></div>
+          <div className="kpi-label"><Wallet size={17} /><h3>Saldo presupuestal calculado</h3></div>
           <strong className={`kpi-value compact ${e.disponibilidadCalculada != null && e.disponibilidadCalculada < 0 ? "integrity-warning" : ""}`}>{amount(e.disponibilidadCalculada)}</strong>
           <span className="kpi-caption">Ejecución combinada: {percent(e.ejecucionCombinadaPct)}</span>
           <span className="kpi-note">Presupuesto − facturado − acostado</span>

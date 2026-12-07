@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -39,6 +39,7 @@ import EpisodesTable from "./components/EpisodesTable";
 import { PatientDrillDownModal } from "./components/PatientDrillDownModal";
 import ContractsPanel from "./components/ContractsPanel";
 import ContractRegistration from "./components/ContractRegistration";
+import ContractSummary from "./components/ContractSummary";
 
 const Charts = lazy(() => import("./components/Charts"));
 const AcostadoPanel = lazy(() => import("./components/AcostadoPanel"));
@@ -47,7 +48,7 @@ const detailNavigation = [
   { id: "analisis", name: "Análisis financiero", icon: ChartNoAxesCombined },
   { id: "acostado", name: "Acostado", icon: BedDouble },
   { id: "auditoria", name: "Auditoría de datos", icon: FileSearch },
-  { id: "episodios", name: "Episodios", icon: Users },
+  { id: "episodios", name: "Registros de atención", icon: Users },
 ];
 
 function Skeleton() {
@@ -99,12 +100,14 @@ export default function App() {
   const [reviewToken, setReviewToken] = useState(0);
   const [exported, setExported] = useState(false);
   const [basis, setBasis] = useState<TemporalBasis>("dias30");
+  const summaryReturn = useRef<{ scrollY: number; focus: HTMLElement | null; section?: string } | null>(null);
   const contractsQuery = useContracts(range, !isRegistering);
   const dashboardQuery = useDashboard(range, selectedId, contractsQuery.data?.corteId, !isRegistering && !contractsQuery.isFetching);
   const query = selectedId === null || contractsQuery.isFetching || contractsQuery.isError ? contractsQuery : dashboardQuery;
   const data = selectedId === null || contractsQuery.isFetching || contractsQuery.isError ||
     dashboardQuery.data?.metadata.corteId !== contractsQuery.data?.corteId ? undefined : dashboardQuery.data;
   const reference = data?.referenciasTemporales[basis];
+  const isSummary = route === "contract-summary" && selectedId !== null;
   const navigation = [
     { id: "contratos", name: "Contratos", icon: FileSearch },
     { id: "nuevo-contrato", name: "Agregar contrato", icon: FilePlus2 },
@@ -126,13 +129,14 @@ export default function App() {
   }, [data, selectedId]);
   useEffect(() => {
     if (!isRegistering) return;
+    summaryReturn.current = null;
     setHasOpenedRegistration(true);
     setEpisode(null);
     setExported(false);
     void queryClient.cancelQueries({ predicate: (item) => item.queryKey[0] === "pfgp-contracts" || item.queryKey[0] === "pfgp-dashboard" || item.queryKey[0] === "pfgp-acostado" });
   }, [isRegistering, queryClient]);
   useEffect(() => {
-    if (isRegistering) return;
+    if (isRegistering || isSummary) return;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const e of entries) if (e.isIntersecting) setActive(e.target.id);
@@ -144,8 +148,46 @@ export default function App() {
       if (element) observer.observe(element);
     });
     return () => observer.disconnect();
-  }, [data, selectedId, contractsQuery.data, isRegistering]);
+  }, [data, selectedId, contractsQuery.data, isRegistering, isSummary]);
+  useEffect(() => {
+    if (isSummary) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.getElementById("contract-summary-title")?.focus({ preventScroll: true });
+    } else if (summaryReturn.current && !isRegistering) {
+      const previous = summaryReturn.current;
+      summaryReturn.current = null;
+      if (previous.section) {
+        const section = document.getElementById(previous.section);
+        section?.scrollIntoView({ behavior: "instant" });
+        const heading = section?.querySelector<HTMLElement>("h2, h3");
+        heading?.setAttribute("tabindex", "-1");
+        heading?.focus({ preventScroll: true });
+      } else {
+        window.scrollTo({ top: previous.scrollY, behavior: "instant" });
+        previous.focus?.focus({ preventScroll: true });
+      }
+    }
+  }, [isSummary, isRegistering]);
+  function openSummary() {
+    summaryReturn.current = {
+      scrollY: window.scrollY,
+      focus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    };
+    setEpisode(null);
+    window.location.hash = "/contratos/resumen";
+  }
+  function returnFromSummary(section?: string) {
+    if (summaryReturn.current) {
+      summaryReturn.current.section = section;
+      window.history.back();
+    } else {
+      summaryReturn.current = { scrollY: 0, focus: null, section };
+      window.location.hash = section ?? "resumen";
+    }
+    if (section) setActive(section);
+  }
   function openContract(id: number) {
+    summaryReturn.current = null;
     setEpisode(null);
     setReviewToken(0);
     setSelectedId(id);
@@ -153,15 +195,20 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }
   function backToContracts() {
+    summaryReturn.current = null;
     setEpisode(null);
     setSelectedId(null);
     setActive("contratos");
-    if (isRegistering) window.location.hash = "contratos";
+    if (isRegistering || isSummary) window.location.hash = "contratos";
     window.scrollTo({ top: 0 });
   }
   function navigate(id: string) {
     if (id === "contratos") {
       backToContracts();
+      return;
+    }
+    if (isSummary) {
+      returnFromSummary(id);
       return;
     }
     setActive(id);
@@ -208,8 +255,8 @@ export default function App() {
               key={id}
               aria-label={name}
               href={id === "nuevo-contrato" ? "#/contratos/nuevo" : `#${id}`}
-              className={activeNavigation === id ? "nav-item active" : "nav-item"}
-              aria-current={activeNavigation === id ? "page" : undefined}
+              className={!isSummary && activeNavigation === id ? "nav-item active" : "nav-item"}
+              aria-current={!isSummary && activeNavigation === id ? "page" : undefined}
               onClick={(e) => {
                 if (id === "nuevo-contrato") return;
                 e.preventDefault();
@@ -236,7 +283,7 @@ export default function App() {
           <div className="breadcrumb">
             <span>Contratos PFGP</span>
             <ChevronRight size={14} />
-            <strong>{navigation.find((n) => n.id === activeNavigation)?.name}</strong>
+            <strong>{isSummary ? "Resumen del contrato" : navigation.find((n) => n.id === activeNavigation)?.name}</strong>
           </div>
           <div className="topbar-tools">
             <span className="privacy-label">
@@ -257,6 +304,18 @@ export default function App() {
             <div hidden={!isRegistering}><ContractRegistration onReturn={backToContracts} /></div>
           )}
           {!isRegistering && <>
+          {isSummary && (
+            data && !query.isError ? (
+              <ContractSummary data={data} basis={basis} onBack={() => returnFromSummary()} onNavigate={returnFromSummary} />
+            ) : (
+              <div className="card state-card" role="status">
+                <h1>Resumen no disponible</h1>
+                <p>Vuelve al tablero para revisar el estado de la consulta.</p>
+                <button className="button secondary" onClick={() => returnFromSummary()}>Volver al tablero</button>
+              </div>
+            )
+          )}
+          <div hidden={isSummary}>
           {selectedId !== null && (
             <button
               className="text-button back-contracts"
@@ -288,19 +347,25 @@ export default function App() {
                 </p>
               </div>
               {selectedId !== null && (
-                <button
-                  className="button secondary export-button"
-                  disabled={!data || query.isFetching || query.isError}
-                  onClick={() => {
-                    if (data) {
-                      exportSummary(data, basis);
-                      setExported(true);
-                    }
-                  }}
-                >
-                  <ArrowDownToLine size={16} />
-                  Exportar resumen
-                </button>
+                <div className="page-actions">
+                  <button className="button secondary" disabled={!data || query.isFetching || query.isError} onClick={openSummary}>
+                    <LayoutDashboard size={16} />
+                    Ver resumen
+                  </button>
+                  <button
+                    className="button secondary export-button"
+                    disabled={!data || query.isFetching || query.isError}
+                    onClick={() => {
+                      if (data) {
+                        exportSummary(data, basis);
+                        setExported(true);
+                      }
+                    }}
+                  >
+                    <ArrowDownToLine size={16} />
+                    Exportar resumen
+                  </button>
+                </div>
               )}
             </div>
             <div className="card filter-card">
@@ -376,7 +441,7 @@ export default function App() {
             </div>
             <span className="sr-only" role="status">
               {exported
-                ? "Resumen de agrupadores exportado. No incluye episodios."
+                ? "Resumen de agrupadores exportado. No incluye registros de atención."
                 : ""}
             </span>
             {(query.isPending || contractsQuery.isFetching) && <Skeleton />}
@@ -558,12 +623,13 @@ export default function App() {
                   </p>
                   <p>
                     El Pareto compara cada servicio con el valor bruto de todos los
-                    servicios. La concentración compara el facturado de los episodios.
+                    servicios. La concentración compara el facturado de los registros de atención.
                   </p>
                 </div>
               </details>
             </>
           )}
+          </div>
           </>}
           <footer className="page-footer">
             <span>

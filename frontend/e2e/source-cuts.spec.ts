@@ -44,8 +44,8 @@ test("comparte el corte al navegar y solo lo renueva al actualizar o aplicar fec
     await expect(page.locator("#acostado").getByRole("heading", { name: "Sin ingresos en acostado" })).toBeVisible();
   };
   const openEpisode = async () => {
-    await page.getByRole("button", { name: "Ver detalle de Episodio 0001", exact: true }).click();
-    await expect(page.getByRole("dialog").getByRole("heading", { name: "Episodio 0001", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Ver detalle de Registro de atención 0001", exact: true }).click();
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Registro de atención 0001", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
   };
   await page.goto("/");

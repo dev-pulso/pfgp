@@ -11,6 +11,8 @@ export const percent = (n: number | null | undefined) =>
   n == null ? "No disponible" : `${decimal.format(n)} %`;
 export const count = (n: number | null | undefined) =>
   n == null ? "—" : decimal.format(n);
+export const recordLabel = (ordinal: number) =>
+  `Registro de atención ${String(ordinal).padStart(4, "0")}`;
 export const ratio = (n: number | null | undefined) =>
   n == null
     ? "—"
