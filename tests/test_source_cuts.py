@@ -108,6 +108,79 @@ def test_groups_without_ids_keep_separate_balances_and_episodes_in_the_cut(origi
     assert len(origin.calls) == 1
 
 
+def test_group_names_are_scoped_to_the_cut_and_match_dashboard_aliases_even_in_ties(origin, monkeypatch):
+    contract = origin.data['facturado'][0]
+    first = contract['agrupadores'][0]
+    del first['id']
+    second = deepcopy(first)
+    first['iteracciones'][0].update(nombreCompletoPaciente='OTRO_GRUPO', totalFacturado=200)
+    record = second['iteracciones'][0]
+    record.update(nombreCompletoPaciente='  Paciente\n  Sintético   ', documentoPaciente='DATO_PRIVADO', totalFacturado=200)
+    other = deepcopy(record)
+    other.update(nombreCompletoPaciente='Nombre de prueba', totalFacturado=400)
+    other['servicios'][0]['nombre'] = 'Servicio exclusivo'
+    second['iteracciones'].extend([other, dict(record, nombreCompletoPaciente='  '), dict(totalFacturado=0)])
+    contract['agrupadores'].extend([second, dict(nombre='Sin registros', iteracciones=[])])
+    another_contract = deepcopy(contract)
+    another_contract['idContrato'] = 11
+    another_contract['agrupadores'][1]['iteracciones'][0]['nombreCompletoPaciente'] = 'OTRO_CONTRATO'
+    origin.data['facturado'].append(another_contract)
+    client = TestClient(app)
+    initial = catalog(client)
+    record['nombreCompletoPaciente'] = 'CAMBIO_POSTERIOR'
+    params = {**RANGE, 'idContrato': 10, 'corteId': initial['corteId']}
+    dashboard = client.get(f'{BASE}/dashboard', params=params)
+    report = dashboard.json()
+    params['revision'] = report['metadata']['revision']
+    assert [row['ordinalAgrupador'] for row in report['episodios']] == [2, 1, 2, 2, 2]
+
+    def forbid_rebuild(*args, **kwargs):
+        raise AssertionError('El detalle y los nombres no requieren reconstruir el informe')
+    monkeypatch.setattr(PfgpAnalyticsService, '_build_report', forbid_rebuild)
+    detail = client.get(f'{BASE}/episodio/1', params=params)
+    assert detail.json()['episodio'] == report['episodios'][0]
+    assert detail.json()['servicios'][0]['nombre'] == 'Servicio exclusivo'
+    for response in (dashboard, detail):
+        assert response.headers['x-pfgp-privacy'] == 'aliases-v1'
+        assert 'Nombre de prueba' not in response.text
+        assert 'nombrePaciente' not in response.text
+    monkeypatch.setattr(PfgpAnalyticsService, '_services', forbid_rebuild)
+    names = client.get(f'{BASE}/agrupadores/2/pacientes', params=params)
+    assert names.status_code == 200
+    assert names.headers['cache-control'] == 'no-store'
+    assert names.headers['x-pfgp-privacy'] == 'pacientes-v1'
+    assert names.json() == {
+        **params, 'ordinalAgrupador': 2,
+        'pacientes': [
+            {'consecutivoIngreso': 1, 'nombrePaciente': 'Nombre de prueba'},
+            {'consecutivoIngreso': 3, 'nombrePaciente': 'Paciente Sintético'},
+            {'consecutivoIngreso': 4, 'nombrePaciente': None},
+            {'consecutivoIngreso': 5, 'nombrePaciente': None},
+        ],
+    }
+    assert client.get(f'{BASE}/agrupadores/3/pacientes', params=params).json()['pacientes'] == []
+    assert client.get(f'{BASE}/agrupadores/4/pacientes', params=params).status_code == 404
+    wrong = client.get(f'{BASE}/agrupadores/2/pacientes', params={**params, 'idContrato': 11})
+    assert wrong.status_code == 409
+    assert wrong.json()['detail']['code'] == 'STALE_REPORT'
+    assert 'OTRO_CONTRATO' not in wrong.text
+    assert len(origin.calls) == 1
+
+
+def test_group_names_require_complete_valid_context_and_never_fetch(origin):
+    client = TestClient(app)
+    path = f'{BASE}/agrupadores/1/pacientes'
+    params = {**RANGE, 'idContrato': 10, 'corteId': 'a' * 64, 'revision': 'b' * 64}
+    for field in params:
+        partial = {key: value for key, value in params.items() if key != field}
+        assert client.get(path, params=partial).status_code == 422
+    for changes in [{'centroId': 98}, {'final': '2026-09-01'}, {'idContrato': 0},
+                    {'revision': 'incorrecta'}, {'corteId': 'invalido'}]:
+        assert client.get(path, params={**params, **changes}).status_code == 422
+    assert client.get(f'{BASE}/agrupadores/0/pacientes', params=params).status_code == 422
+    assert origin.calls == []
+
+
 def test_refresh_and_new_dates_create_independent_cuts(origin):
     client = TestClient(app)
     first = catalog(client)
@@ -133,7 +206,7 @@ def test_invalid_cut_never_falls_back_to_origin(origin, mode, monkeypatch):
         monkeypatch.setattr(source_cuts, 'capacity', 1)
         catalog(client)
     previous_calls = len(origin.calls)
-    for endpoint in ('dashboard', 'acostado/cargos', 'episodio/1'):
+    for endpoint in ('dashboard', 'acostado/cargos', 'episodio/1', 'agrupadores/1/pacientes'):
         response = client.get(f'{BASE}/{endpoint}', params={**params, 'revision': 'a' * 64})
         assert response.status_code == 409
         assert response.json()['detail']['code'] == 'STALE_REPORT'

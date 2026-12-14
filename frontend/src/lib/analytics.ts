@@ -1,5 +1,15 @@
 import type { Dashboard, Episode, Group } from "../api/schema";
-import { recordLabel } from "./format";
+
+// Las respuestas anteriores solo incluyen el valor heredado. Un nulo explícito
+// conserva la ausencia de origen aunque el valor heredado sea cero.
+export function reported(source: number | null | undefined, legacy: number | null | undefined) {
+  return source === undefined ? legacy ?? null : source;
+}
+
+export function normalized(text: string) {
+  return text.trim().replace(/\s+/g, " ").normalize("NFD")
+    .replace(/\p{M}/gu, "").toLocaleLowerCase("es");
+}
 
 export function groupsAheadOfReference(groups: Group[], reference: number | null | undefined) {
   return groups.filter((g) => reference != null && g.limitePresupuestal != null && g.limitePresupuestal > 0 && g.porcentajeEjecutado != null && g.porcentajeEjecutado > reference);
@@ -64,22 +74,6 @@ export function outlierIds(episodes: Episode[]) {
   return ids;
 }
 
-export function filterEpisodes(
-  episodes: Episode[],
-  search: string,
-  onlyAlerts: boolean,
-) {
-  const normalize = (text: string) =>
-    text
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  const query = normalize(search.trim());
-  return episodes.filter(
-    (e) =>
-      normalize(`${recordLabel(e.consecutivoIngreso)} ${e.paciente} ${e.agrupador}`).includes(query) &&
-      (!onlyAlerts ||
-        (e.discrepanciaResidual != null && Math.abs(e.discrepanciaResidual) > 0.01) ||
-        (e.ratioSeveridadCME != null && e.ratioSeveridadCME > 1.5)),
-  );
+export function isReconciled(residual: number | null) {
+  return residual != null && Math.abs(residual) <= 0.01;
 }

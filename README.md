@@ -33,23 +33,25 @@ npm.cmd run dev
 
 Abre [el dashboard local](http://localhost:5173). La API se consulta en `http://localhost:8000`. Para cambiar esa URL, copia `frontend/.env.example` a `frontend/.env.local` y modifica únicamente `VITE_API_BASE_URL`. Reinicia Vite después de cambiar sus variables. Reinicia el backend después de cambiar el token.
 
-**Si tenías una versión anterior en ejecución, reinicia ambos procesos.** El frontend exige el encabezado `X-PFGP-Privacy: aliases-v1` para evitar mostrar respuestas antiguas con identidades directas.
+**Si tenías una versión anterior en ejecución, reinicia ambos procesos.** El frontend verifica `X-PFGP-Privacy: aliases-v1` en el catálogo, el tablero y el detalle de servicios. La consulta de nombres del agrupador y la de Acostado usan `X-PFGP-Privacy: pacientes-v1`.
 
 ## Uso
 
 - En **Período de análisis**, el rango inicial va del primer día del mes al día actual de Bogotá. Cambia las fechas y pulsa **Aplicar período** para actualizar el informe.
-- La pantalla inicial muestra **todos los contratos devueltos para el período**, con búsqueda, orden y páginas de 8. Pulsa **Ver contrato** para abrir sus indicadores, gráficos, auditoría y episodios. **Volver a contratos** conserva la búsqueda y página del listado. Cambiar las fechas vuelve al catálogo del nuevo período.
+- La pantalla inicial muestra **todos los contratos devueltos para el período**, con búsqueda, orden y páginas de 8. Pulsa **Ver contrato** para abrir **Desempeño por agrupador**, el resumen y los gráficos. **Volver a contratos** conserva la búsqueda y la página del listado. Cambiar las fechas vuelve al catálogo del nuevo período.
 - La consulta inicial crea un **corte compartido**. Abrir contratos, consultar acostado y abrir servicios reutilizan esa misma respuesta, sin llamadas adicionales a Eklipse. Solo aplicar otras fechas o pulsar **Actualizar corte** obtiene una nueva respuesta y reinicia los detalles. Buscar, ordenar, paginar y cambiar la referencia temporal conservan el corte.
 - El resumen distingue **presupuesto contractual reportado** (`totalContratado`) y suma de límites de agrupadores. La ejecución contractual usa el primero; su periodicidad continúa sin confirmar. La exposición añade `acostado` bajo el supuesto visible de que ambos bloques pertenecen al mismo corte. Si falta información o hay ingresos compartidos, la suma no se presenta como disponible.
 - El selector **30 días / Mes calendario** cambia la facturación normalizada sobre el mismo corte, sin consultar de nuevo Eklipse ni modificar presupuestos. Calendario se deshabilita para rangos entre meses. La normalización es una referencia lineal, no un cierre mensual validado.
 - Los gráficos incluyen sus datos en tablas accesibles. El scatter abre el detalle al seleccionar un punto; también se puede abrir desde la tabla con teclado.
 - El análisis incorpora causas de desviación por volumen, valor por evento y base presupuestal; concentración de episodios; mediana/P90 por agrupador; IQR por agrupador y Pareto sobre el total completo de servicios.
-- Pulsa el alias del episodio o **Ver detalle** en la tabla inferior para abrir el modal de servicios auditados. Incluye resumen financiero, ID repetidos, servicios con valor cero, filtros por tipo, búsqueda por nombre/código/ID y páginas de 20 registros. Buscar, filtrar y paginar en el modal no consulta de nuevo Eklipse. Se cierra con Escape, el botón de cierre o el fondo; el foco vuelve al control que lo abrió.
+- Selecciona un agrupador para ver sus pacientes. Puedes buscar por nombre o alias y ordenar por **Paciente**. Cada atención ocupa una fila, incluso si se repite el nombre. Para distinguir nombres iguales se muestra el ordinal temporal. Si falta el nombre, la fila usa el alias.
+- Selecciona un nombre o **Ver detalle** para consultar el consumo de esa atención. El nombre aparece también en el encabezado del detalle abierto desde la tabla. El gráfico de estancia abre el mismo detalle con un alias. Al cerrar con Escape, el botón de cierre o el fondo, el foco vuelve al control de origen.
 - El módulo se centra en facturación, acostado, agrupadores y detalle de servicios.
-- Las alertas usan la **diferencia residual**: detalle de servicios menos facturado y recuperado, con tolerancia de $0,01. El detalle conserva la diferencia bruta y muestra las porciones entidad/paciente; recuperación no acredita recaudo.
+- En **Servicios** puedes consultar todos los cargos o filtrarlos por CUPS o medicamentos e insumos. El total incluye cada línea de los resultados, incluso si varias tienen el mismo código o ID.
+- La conciliación calcula la **diferencia residual** restando al consumo bruto la facturación y la recuperación, con tolerancia de $0,01. El detalle conserva la diferencia bruta y las porciones de entidad y paciente.
 - **Conciliación entre niveles** compara contrato contra agrupadores, contrato contra episodios y cada agrupador contra sus episodios. Diferencias opuestas se mantienen visibles, incluso si el total contractual concilia. Las bases ausentes se indican como **No evaluable / N/D**. El porcentaje de conciliación episodio-servicios sigue siendo una comprobación separada.
 - **Exportar resumen** descarga todos los agrupadores del informe en CSV, con presupuesto, referencia temporal, recepción UTC, centro, revisión, conteos e indicadores de conciliación. Si no hay agrupadores, conserva una fila de contexto contractual. No exporta identidades ni fechas individuales y se neutralizan fórmulas de hoja de cálculo.
-- Los episodios facturados usan alias temporales. Acostado muestra el número real de ingreso y nombre del paciente reportados por Eklipse; no se exponen documentos ni fechas individuales. Sus datos siguen siendo información restringida. Esta versión es para uso local; no tiene autenticación de usuarios del dashboard.
+- Facturado muestra los nombres únicamente al consultar el agrupador y su detalle. Acostado muestra el número real de ingreso y el nombre del paciente reportados por Eklipse. Ambas vistas contienen información restringida y omiten documentos y fechas individuales. Esta versión es para uso local y carece de autenticación de usuarios del tablero.
 
 ## Acostado de la respuesta consultada
 
@@ -70,6 +72,7 @@ Si el guardado queda sin confirmar, no se repite automáticamente. Se actualizan
 ```text
 GET /api/v1/pfgp-analytics/contratos?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99
 GET /api/v1/pfgp-analytics/dashboard?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99&idContrato=ID&corteId=CORTE
+GET /api/v1/pfgp-analytics/agrupadores/ORDINAL_GRUPO/pacientes?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99&idContrato=ID&revision=REVISION&corteId=CORTE
 GET /api/v1/pfgp-analytics/episodio/ORDINAL?inicio=YYYY-MM-DD&final=YYYY-MM-DD&centroId=99&idContrato=ID&revision=REVISION&corteId=CORTE
 GET /api/v1/pfgp-contracts/opciones?centroId=99
 POST /api/v1/pfgp-contracts
@@ -80,7 +83,7 @@ Las fechas son obligatorias y deben existir en el calendario; inicio no puede su
 
 El catálogo entrega `corteId`, que el frontend envía en dashboard, acostado y detalle. El backend conserva la respuesta original y su recepción en memoria; verifica que el identificador corresponda al rango y centro solicitados. Las rutas anteriores sin `corteId` mantienen su consulta directa por compatibilidad; la aplicación siempre envía el corte del catálogo. No se guardan respuestas clínicas en disco ni se envía el origen completo al navegador.
 
-El detalle de servicios usa el ordinal público del episodio y `metadata.revision` del informe abierto; nunca recibe el ingreso real. Verifica la revisión del corte conservado antes de resolver el alias. La respuesta solo incluye el alias, métricas, auditoría y campos de servicios permitidos. Los ID repetidos se detectan dentro de cada registro de episodio, sin mezclar ingresos repetidos entre agrupadores.
+La consulta de nombres exige un corte vigente y la revisión del contrato. Devuelve solo `nombrePaciente` y el ordinal temporal `consecutivoIngreso` por cada atención del agrupador solicitado. El navegador comprueba que los ordinales coincidan con los del grupo antes de mostrar los nombres. El detalle de servicios usa el mismo ordinal y conserva su respuesta con alias, métricas, auditoría interna y campos de servicios permitidos.
 
 Se conservan hasta **8 cortes por proceso**. Un reinicio o la expulsión del corte más antiguo devuelve `409 STALE_REPORT`; la app pide **Actualizar corte** y no consulta automáticamente el origen. El despliegue actual requiere un único worker; varios workers o réplicas necesitan un almacén compartido de cortes antes de habilitarse.
 

@@ -78,6 +78,43 @@ class PfgpAnalyticsService:
         snapshot = json.dumps([inicio, final, contract, bed], sort_keys=True, ensure_ascii=True, allow_nan=False)
         return hmac.new(_REVISION_KEY, snapshot.encode(), hashlib.sha256).hexdigest()
 
+    def _verified_contract(self, source, inicio, final, id_contrato, revision):
+        contract = self._select(source, id_contrato)
+        bed = self._bed(source, id_contrato)
+        if not hmac.compare_digest(self._revision(contract, inicio, final, bed), revision):
+            raise StaleReportError("El corte cambió.")
+        return contract
+
+    @staticmethod
+    def _ordered_episodes(contract):
+        # El orden estable conserva la posición de origen en empates, incluso entre agrupadores.
+        rows = [
+            (ordinal, group, episode)
+            for ordinal, group in enumerate(legacy_rows(contract, "agrupadores"), 1)
+            for episode in legacy_rows(group, "iteracciones")
+        ]
+        rows.sort(key=lambda row: legacy(row[2].get("totalFacturado")), reverse=True)
+        return rows
+
+    def get_group_patients(self, inicio, final, centro_id, ordinal_agrupador, id_contrato, revision, corte_id):
+        source, _ = source_cuts.get(corte_id, inicio, final, centro_id)
+        contract = self._verified_contract(source, inicio, final, id_contrato, revision)
+        if not 1 <= ordinal_agrupador <= len(legacy_rows(contract, "agrupadores")):
+            raise NoDataError("Agrupador no disponible.")
+        patients = []
+        for alias, (ordinal, _, episode) in enumerate(self._ordered_episodes(contract), 1):
+            if ordinal != ordinal_agrupador:
+                continue
+            name = episode.get("nombreCompletoPaciente")
+            patients.append({
+                "consecutivoIngreso": alias,
+                "nombrePaciente": (" ".join(name.split()) or None) if isinstance(name, str) else None,
+            })
+        return {
+            "inicio": inicio, "final": final, "centroId": centro_id, "idContrato": id_contrato,
+            "corteId": corte_id, "revision": revision, "ordinalAgrupador": ordinal_agrupador, "pacientes": patients,
+        }
+
     def _catalog(self, source, inicio, final, centro_id, consulta_recibida_en=None):
         rows = []
         for contract in source["facturado"]:
@@ -90,6 +127,9 @@ class PfgpAnalyticsService:
                 "totalFacturadoContrato": decimal(contract.get("totalFacturado")),
                 "presupuestoTotalLimite": limits,
                 "totalRecuperado": decimal(contract.get("totalRecuperado")),
+                "cantidadIteracciones": decimal(contract.get("cantidadIteracciones")),
+                "totalDiferencia": decimal(contract.get("totalDiferencia")),
+                "porcentajeDiferencia": decimal(contract.get("porcentajeDiferencia")),
                 "cantidadAgrupadores": len(groups),
                 "resumenFinanciero": financial_summary(contract),
                 "exposicion": exposure(contract, self._bed(source, int(contract["idContrato"]))),
@@ -123,16 +163,55 @@ class PfgpAnalyticsService:
         for service in raw:
             identifier = str(service.get("id", ""))
             code = str(service.get("codigo", "")).strip()
-            total, price = legacy(service.get("valorTotal")), legacy(service.get("valorProducto"))
+            group_id, group_name = service.get("idAgrupador"), service.get("nombreAgrupador")
+            if isinstance(group_id, str):
+                group_id = group_id.strip() or None
+            quantity = decimal(service.get("cantidad"))
+            price = decimal(service.get("valorProducto"))
+            total = decimal(service.get("valorTotal"))
             services.append({
                 "id": identifier, "codigo": code, "nombre": str(service.get("nombre", "")).strip(),
+                "idAgrupador": group_id,
+                "nombreAgrupador": (group_name.strip() or None) if isinstance(group_name, str) else None,
                 "tipo": "INSUMO/MEDICAMENTO" if code == "MEDICAMENTOS" else "PROCEDIMIENTO/CUPS",
-                "cantidad": legacy(service.get("cantidad")), "valorProducto": price, "valorTotal": total,
+                "cantidadReportada": quantity, "valorProductoReportado": price, "valorTotalReportado": total,
+                "cantidad": quantity or ZERO, "valorProducto": price or ZERO, "valorTotal": total or ZERO,
                 "importeEntidad": portion(service, "valorEntidad"), "importePaciente": portion(service, "valorPaciente"),
-                "es_duplicado": identifier in seen, "es_cero": total == 0 and price > 0,
+                "es_duplicado": identifier in seen, "es_cero": (total or ZERO) == 0 and (price or ZERO) > 0,
             })
             seen.add(identifier)
         return services
+
+    @staticmethod
+    def _episode_metrics(alias, ordinal, group, episode, services):
+        services_available = isinstance(episode.get("servicios"), list)
+        service_total = sum((s["valorTotal"] for s in services), ZERO)
+        exact_billed = decimal(episode.get("totalFacturado"))
+        episode_billed = exact_billed or ZERO
+        episode_cme = decimal(episode.get("CMEContratado"))
+        recovered = decimal(episode.get("totalRecuperado"))
+        detail = complete_sum(s["valorTotalReportado"] for s in services) if services_available else None
+        residual = detail - exact_billed - recovered if detail is not None and exact_billed is not None and recovered is not None else None
+        meds = sum((s["valorTotal"] for s in services if s["codigo"] == "MEDICAMENTOS"), ZERO)
+        reported_stay = decimal(episode.get("diasEstancia"))
+        stay = int(reported_stay or ZERO)
+        return {
+            "idAgrupador": group.get("id"), "ordinalAgrupador": ordinal,
+            "consecutivoIngreso": alias, "paciente": f"Episodio {alias:04d}",
+            "agrupador": str(group.get("nombre", "")).strip(), "fechaIngreso": "",
+            "diasEstancia": stay, "totalFacturadoCabecera": episode_billed,
+            "diasEstanciaReportados": reported_stay, "facturadoReportado": exact_billed,
+            "consumoBrutoServicios": detail,
+            "totalRecuperado": recovered, "sumaServiciosDetalle": service_total,
+            "discrepanciaIntegridad": service_total - episode_billed, "discrepanciaResidual": residual,
+            "importeEntidadServicios": complete_sum(s["importeEntidad"] for s in services) if services_available else None,
+            "importePacienteServicios": complete_sum(s["importePaciente"] for s in services) if services_available else None,
+            "montoDuplicadoDetectado": sum((s["valorTotal"] for s in services if s["es_duplicado"]), ZERO),
+            "cmeContratado": episode_cme,
+            "ratioSeveridadCME": round(exact_billed / episode_cme, 2) if exact_billed is not None and episode_cme is not None and episode_cme > 0 else None,
+            "costoDiarioEstancia": round(episode_billed / stay, 0) if stay > 0 else episode_billed,
+            "gastoInsumos": meds, "indicePresionInsumosPct": percentage(meds, service_total) or ZERO,
+        }
 
     def _build_report(self, contract, inicio, final, bed=None, consulta_recibida_en=None):
         days = max(1, (date.fromisoformat(final) - date.fromisoformat(inicio)).days + 1)
@@ -148,22 +227,30 @@ class PfgpAnalyticsService:
             raw_values.extend(values)
             observations = [v for v in values if v is not None]
             count = len(raw_episodes)
-            billed, limit = legacy(group.get("totalFacturado")), legacy(group.get("limite"))
-            contracted = legacy(group.get("cantidadEventosContratados"))
+            actual_billed, actual_limit = decimal(group.get("totalFacturado")), decimal(group.get("limite"))
+            actual_count = decimal(group.get("cantidadEventosContratados"))
+            reported_count = decimal(group.get("cantidadIteracciones"))
+            weight = decimal(group.get("peso"))
+            billed, limit, contracted = actual_billed or ZERO, actual_limit or ZERO, actual_count or ZERO
+            iterations = int(reported_count or ZERO)
             cme = decimal(group.get("CMEContratado"))
             execution = percentage(billed, limit) or ZERO
             burn = round(execution / progress, 2) if limit > 0 else None
-            actual_billed, actual_limit = decimal(group.get("totalFacturado")), decimal(group.get("limite"))
-            actual_count = decimal(group.get("cantidadEventosContratados"))
             valid_drivers = cme is not None and cme > 0 and actual_count is not None and actual_count > 0
             groups.append({
-                **group_ref, "nombre": name, "peso": legacy(group.get("peso")),
+                **group_ref, "nombre": name, "peso": weight or ZERO, "pesoReportado": weight,
+                "limitePresupuestalReportado": actual_limit, "eventosContratadosReportados": actual_count,
+                "iteracionesReportadasOrigen": reported_count,
+                "cmeFacturado": decimal(group.get("CMEFacturado")),
+                "diferenciaEventos": decimal(group.get("diferenciaEventos")),
+                "totalDiferencia": decimal(group.get("totalDiferencia")),
+                "porcentajeDiferencia": decimal(group.get("porcentajeDiferencia")),
                 "limitePresupuestal": limit, "totalFacturado": billed, "totalRecuperado": legacy(group.get("totalRecuperado")),
-                "eventosContratados": contracted, "iteracionesReportadasAPI": int(group.get("cantidadIteracciones", 0)),
+                "eventosContratados": contracted, "iteracionesReportadasAPI": iterations,
                 "iteracionesRealesJSON": count, "cmeContratado": cme, "porcentajeEjecutado": execution,
                 "burnRateRatio": burn, "proyeccionCierre30Dias": round(billed / days * 30, 0),
                 "deficitProyectado": round(limit - billed / days * 30, 0) if limit > 0 else None,
-                "discrepanciaConteoEventos": int(group.get("cantidadIteracciones", 0)) - count,
+                "discrepanciaConteoEventos": iterations - count,
                 "cumplimientoFrecuenciaPct": percentage(decimal(count), contracted),
                 "cmeRealPromedio": round(billed / count, 0) if count else ZERO,
                 "estadoAlerta": "HUERFANO_SIN_TECHO" if limit == 0 else "DESBORDADO_CRITICO" if execution > 100 else "RIESGO_SOBRECOSTO" if burn and burn > 1 else "CONTROLADO",
@@ -173,46 +260,21 @@ class PfgpAnalyticsService:
                 "medianaFacturacion": quantile(observations, .5), "p90Facturacion": quantile(observations, .9),
                 "cantidadObservaciones": len(observations),
             })
-            for episode in raw_episodes:
-                raw_services = legacy_rows(episode, "servicios")
-                services_available = isinstance(episode.get("servicios"), list)
-                if not services_available:
-                    raw_service_values.append(None)
-                raw_service_values.extend(decimal(s.get("valorTotal")) for s in raw_services)
-                services = self._services(raw_services)
-                all_services.extend(services)
-                service_total = sum((s["valorTotal"] for s in services), ZERO)
-                episode_billed = legacy(episode.get("totalFacturado"))
-                episode_cme = decimal(episode.get("CMEContratado")) or cme
-                recovered = decimal(episode.get("totalRecuperado"))
-                detail = complete_sum(decimal(s.get("valorTotal")) for s in raw_services) if services_available else None
-                exact_billed = decimal(episode.get("totalFacturado"))
-                residual = detail - exact_billed - recovered if detail is not None and exact_billed is not None and recovered is not None else None
-                residuals.append(residual)
-                meds = sum((s["valorTotal"] for s in services if s["codigo"] == "MEDICAMENTOS"), ZERO)
-                stay = int(episode.get("diasEstancia", 0))
-                episodes.append({
-                    **group_ref, "consecutivoIngreso": 0, "paciente": "", "agrupador": name, "fechaIngreso": "",
-                    "diasEstancia": stay, "totalFacturadoCabecera": episode_billed,
-                    "totalRecuperado": recovered, "sumaServiciosDetalle": service_total,
-                    "discrepanciaIntegridad": service_total - episode_billed, "discrepanciaResidual": residual,
-                    "importeEntidadServicios": complete_sum(s["importeEntidad"] for s in services) if services_available else None,
-                    "importePacienteServicios": complete_sum(s["importePaciente"] for s in services) if services_available else None,
-                    "montoDuplicadoDetectado": sum((s["valorTotal"] for s in services if s["es_duplicado"]), ZERO),
-                    "cmeContratado": episode_cme,
-                    "ratioSeveridadCME": round(episode_billed / episode_cme, 2) if episode_cme is not None and episode_cme > 0 else None,
-                    "costoDiarioEstancia": round(episode_billed / stay, 0) if stay > 0 else episode_billed,
-                    "gastoInsumos": meds, "indicePresionInsumosPct": percentage(meds, service_total) or ZERO,
-                })
-                for service in services:
-                    key = service["nombre"], service["tipo"]
-                    if key not in pareto:
-                        pareto[key] = {"nombre": key[0], "tipo": key[1], "cantidad": ZERO, "valorTotal": ZERO}
-                    pareto[key]["cantidad"] += service["cantidad"]
-                    pareto[key]["valorTotal"] += service["valorTotal"]
-        episodes.sort(key=lambda e: e["totalFacturadoCabecera"], reverse=True)
-        for ordinal, episode in enumerate(episodes, 1):
-            episode.update(consecutivoIngreso=ordinal, paciente=f"Episodio {ordinal:04d}")
+        for alias, (ordinal, group, episode) in enumerate(self._ordered_episodes(contract), 1):
+            if not isinstance(episode.get("servicios"), list):
+                raw_service_values.append(None)
+            services = self._services(legacy_rows(episode, "servicios"))
+            raw_service_values.extend(s["valorTotalReportado"] for s in services)
+            all_services.extend(services)
+            metrics = self._episode_metrics(alias, ordinal, group, episode, services)
+            episodes.append(metrics)
+            residuals.append(metrics["discrepanciaResidual"])
+            for service in services:
+                key = service["nombre"], service["tipo"]
+                if key not in pareto:
+                    pareto[key] = {"nombre": key[0], "tipo": key[1], "cantidad": ZERO, "valorTotal": ZERO}
+                pareto[key]["cantidad"] += service["cantidad"]
+                pareto[key]["valorTotal"] += service["valorTotal"]
         pareto_rows = sorted(pareto.values(), key=lambda s: (-s["valorTotal"], s["nombre"], s["tipo"]))
         service_total = sum((s["valorTotal"] for s in all_services), ZERO)
         meds_total = sum((s["valorTotal"] for s in all_services if s["codigo"] == "MEDICAMENTOS"), ZERO)
@@ -267,21 +329,17 @@ class PfgpAnalyticsService:
         return json_numbers(report)
 
     async def get_patient_drilldown(self, inicio, final, centro_id, consecutivo_ingreso, id_contrato, revision, corte_id=None):
-        source, received_at = (source_cuts.get(corte_id, inicio, final, centro_id) if corte_id is not None
-                               else await self._fetch_source(inicio, final, centro_id))
-        contract = self._select(source, id_contrato)
-        bed = self._bed(source, id_contrato)
-        if not hmac.compare_digest(self._revision(contract, inicio, final, bed), revision):
-            raise StaleReportError("El corte cambió.")
-        report = self._build_report(contract, inicio, final, bed, received_at)
-        if not 1 <= consecutivo_ingreso <= len(report["episodios"]):
+        source, _ = (source_cuts.get(corte_id, inicio, final, centro_id) if corte_id is not None
+                     else await self._fetch_source(inicio, final, centro_id))
+        contract = self._verified_contract(source, inicio, final, id_contrato, revision)
+        rows = self._ordered_episodes(contract)
+        if not 1 <= consecutivo_ingreso <= len(rows):
             raise NoDataError("Episodio no disponible.")
-        raw_episodes = [e for g in legacy_rows(contract, "agrupadores") for e in legacy_rows(g, "iteracciones")]
-        raw_episodes.sort(key=lambda e: legacy(e.get("totalFacturado")), reverse=True)
-        services = self._services(legacy_rows(raw_episodes[consecutivo_ingreso - 1], "servicios"))
+        ordinal, group, episode = rows[consecutivo_ingreso - 1]
+        services = self._services(legacy_rows(episode, "servicios"))
         return json_numbers({
             "inicio": inicio, "final": final, "centroId": centro_id, "idContrato": id_contrato, "revision": revision,
-            "episodio": report["episodios"][consecutivo_ingreso - 1],
+            "episodio": self._episode_metrics(consecutivo_ingreso, ordinal, group, episode, services),
             "auditoriaEpisodio": {
                 "serviciosDuplicados": sum(s["es_duplicado"] for s in services),
                 "montoDuplicado": sum((s["valorTotal"] for s in services if s["es_duplicado"]), ZERO),

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { currentRange, validRange, amount, residualAmount } from "./format";
 import { csv, summaryRows } from "./export";
 import { fixture } from "../../e2e/fixture";
-import { outlierIds, pareto, filterEpisodes } from "./analytics";
+import { isReconciled, normalized, outlierIds, pareto } from "./analytics";
 import { dashboardSchema, type Episode } from "../api/schema";
 
 describe("Interpretación de datos", () => {
@@ -61,17 +61,8 @@ describe("Interpretación de datos", () => {
     expect([...outlierIds(values)]).toEqual([5]);
     expect(outlierIds(values.slice(2)).size).toBe(0);
   });
-  it("busca sin tildes y detecta discrepancias con ambos signos", () => {
-    const rows = [
-      {
-        paciente: "Episodio 0001",
-        agrupador: "Cirugía",
-        discrepanciaResidual: -10,
-        ratioSeveridadCME: 1,
-      } as Episode,
-    ];
-    expect(filterEpisodes(rows, "cirugia", true)).toHaveLength(1);
-    expect(filterEpisodes(rows, "urgencias", false)).toHaveLength(0);
+  it("normaliza tildes y espacios en las búsquedas", () => {
+    expect(normalized("  Cirugía   GENERAL ")).toBe("cirugia general");
   });
 
   it("evalúa atípicos por agrupador sin mezclar escalas de facturación", () => {
@@ -98,10 +89,9 @@ describe("Interpretación de datos", () => {
     expect([...outlierIds(parsed.episodios)]).toEqual([5]);
   });
 
-  it("no alerta una diferencia bruta explicada por recuperación", () => {
-    const row = { paciente: "Episodio 0001", agrupador: "UCI", discrepanciaIntegridad: 20, discrepanciaResidual: 0.01, ratioSeveridadCME: 1 } as Episode;
-    expect(filterEpisodes([row], "", true)).toEqual([]);
-    expect(filterEpisodes([{ ...row, discrepanciaResidual: -0.02 }], "", true)).toHaveLength(1);
+  it("concilia el residual con una tolerancia de un centavo en ambos sentidos", () => {
+    expect([0, 0.01, -0.01].every(isReconciled)).toBe(true);
+    expect([null, -0.02, 0.02].some(isReconciled)).toBe(false);
   });
 
   it("exporta bases explícitas y métricas agregadas sin identidades", () => {

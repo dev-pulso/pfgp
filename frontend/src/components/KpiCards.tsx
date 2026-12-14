@@ -26,7 +26,7 @@ export default function KpiCards({ data, basis }: { data: Dashboard; basis: Temp
           <span className={`badge ${f.ejecucionContractualPct == null ? "neutral" : f.ejecucionContractualPct > 100 ? "danger" : "neutral"}`}>
             {f.ejecucionContractualPct == null ? "Sin base de cálculo" : f.ejecucionContractualPct > 100 ? "Supera el presupuesto reportado" : "Base: presupuesto reportado"}
           </span>
-          <span className="kpi-note">Facturado / total contratado</span>
+          <span className="kpi-note">Facturación del contrato / presupuesto reportado</span>
         </article>
         <article className="card kpi">
           <div className="kpi-label"><Layers size={17} /><h3>Valor en acostado</h3></div>

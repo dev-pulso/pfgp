@@ -1,9 +1,13 @@
 import {
   dashboardSchema,
   contractsSchema,
+  groupPatientsRequestSchema,
+  groupPatientsSchema,
   patientDrillDownSchema,
   type DateRange,
   type DrillDownRequest,
+  type GroupPatients,
+  type GroupPatientsRequest,
 } from "./schema";
 
 export class DashboardError extends Error {
@@ -16,7 +20,11 @@ export class DashboardError extends Error {
   }
 }
 
-async function requestJson(path: string, options: RequestInit) {
+async function requestJson(
+  path: string,
+  options: RequestInit,
+  privacy: "aliases-v1" | "pacientes-v1" = "aliases-v1",
+) {
   const base = (
     import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
   ).replace(/\/$/, "");
@@ -39,6 +47,11 @@ async function requestJson(path: string, options: RequestInit) {
       "No pudimos cargar el informe. Comprueba tu conexión y vuelve a intentarlo.",
     );
   }
+  if (response.status === 404 && path.startsWith("agrupadores/"))
+    throw new DashboardError(
+      "empty",
+      "El agrupador ya no está disponible. Pulsa Actualizar corte para continuar.",
+    );
   if (response.status === 404)
     throw new DashboardError(
       "empty",
@@ -55,7 +68,8 @@ async function requestJson(path: string, options: RequestInit) {
   }
   if (response.status === 409) {
     const stale = errorCode === "STALE_REPORT" ||
-      (errorCode !== "DUPLICATE_CONTRACTS" && path.startsWith("episodio/"));
+      (errorCode !== "DUPLICATE_CONTRACTS" &&
+        (path.startsWith("episodio/") || path.startsWith("agrupadores/")));
     throw new DashboardError(
       stale ? "stale" : "multiple",
       stale
@@ -75,8 +89,8 @@ async function requestJson(path: string, options: RequestInit) {
         ? "El rango de fechas no es válido. Revisa el inicio y el final."
         : "No se pudo consultar Eklipse. Vuelve a intentarlo en unos minutos.",
     );
-  // No interpretar cuerpos provenientes del backend anterior con identidades reales.
-  if (response.headers.get("X-PFGP-Privacy") !== "aliases-v1") {
+  // Antes de leer el cuerpo, exigir el nivel de privacidad del recurso solicitado.
+  if (response.headers.get("X-PFGP-Privacy") !== privacy) {
     throw new DashboardError(
       "privacy",
       "No se pudo abrir el informe de forma segura. Contacta al equipo de soporte.",
@@ -103,6 +117,39 @@ function fetchReport(
   if (idContrato != null) params.set("idContrato", String(idContrato));
   if (corteId) params.set("corteId", corteId);
   return requestJson(`${endpoint}?${params}`, { signal });
+}
+
+export async function fetchGroupPatientNames(
+  request: GroupPatientsRequest,
+  signal?: AbortSignal,
+): Promise<GroupPatients> {
+  const context = groupPatientsRequestSchema.safeParse(request);
+  if (!context.success) {
+    throw new DashboardError("invalid", "No pudimos validar el agrupador y su corte. Actualiza el informe.");
+  }
+  const { inicio, final, centroId, idContrato, corteId, revision, ordinalAgrupador } = context.data;
+  const params = new URLSearchParams({
+    inicio, final, centroId: String(centroId), idContrato: String(idContrato), corteId, revision,
+  });
+  const parsed = groupPatientsSchema.safeParse(
+    await requestJson(`agrupadores/${ordinalAgrupador}/pacientes?${params}`, { signal }, "pacientes-v1"),
+  );
+  if (
+    !parsed.success ||
+    parsed.data.inicio !== inicio ||
+    parsed.data.final !== final ||
+    parsed.data.centroId !== centroId ||
+    parsed.data.idContrato !== idContrato ||
+    parsed.data.corteId !== corteId ||
+    parsed.data.revision !== revision ||
+    parsed.data.ordinalAgrupador !== ordinalAgrupador
+  ) {
+    throw new DashboardError(
+      "invalid",
+      "No pudimos validar los pacientes del agrupador para el corte seleccionado. Actualiza el informe.",
+    );
+  }
+  return parsed.data;
 }
 
 export async function fetchPatientDrillDown(

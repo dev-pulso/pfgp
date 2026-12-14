@@ -1,0 +1,291 @@
+#pacientes .eyebrow,
+.patient-dialog .drilldown-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#pacientes .table-scroll {
+  scroll-padding-inline: 10px 72px;
+}
+#pacientes .section-heading,
+.patient-names-notice {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.patient-names-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 14px 18px;
+  margin-bottom: 12px;
+}
+#pacientes .episode-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+#pacientes .episode-table tbody tr {
+  cursor: pointer;
+  background: var(--surface);
+}
+#pacientes .episode-table tbody tr:is(:focus-within, :hover) {
+  background: var(--surface-soft);
+}
+#pacientes .episode-table th:not(:first-child) button {
+  margin-left: auto;
+}
+#pacientes .episode-table th button {
+  min-height: 36px;
+}
+#pacientes .episode-table th {
+  padding-block: 6px;
+  font-size: 11px;
+}
+#pacientes .episode-table th[aria-sort] {
+  color: var(--accent);
+}
+#pacientes .episode-table td {
+  padding-block: 7px;
+  white-space: nowrap;
+}
+#pacientes .episode-table td:first-child {
+  width: 28%;
+  white-space: normal;
+}
+#pacientes .episode-open {
+  display: block;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  line-height: 1.5;
+  padding-block: 5px;
+  white-space: normal;
+  font-weight: 600;
+}
+#pacientes .episode-table td:not(:first-child),
+.patient-dialog .patient-groups :is(td, th):not(:first-child),
+.patient-dialog .drilldown-table :is(td, th):last-child {
+  text-align: right;
+}
+#pacientes .table-footer {
+  flex-wrap: wrap;
+}
+#pacientes .pagination .icon-button,
+#pacientes .row-action {
+  width: 40px;
+  height: 40px;
+}
+#pacientes .episode-table tr > :last-child {
+  position: sticky;
+  right: 0;
+  width: 62px;
+  padding-inline: 10px;
+  text-align: center;
+  box-shadow: -1px 0 var(--border);
+}
+#pacientes .episode-table td:last-child {
+  background: inherit;
+}
+#pacientes .row-action {
+  margin: auto;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.patient-dialog .drilldown-header .icon-button {
+  flex-shrink: 0;
+}
+.patient-dialog .drilldown-header .eyebrow {
+  text-transform: uppercase;
+}
+.patient-dialog .drilldown-body {
+  scroll-padding-top: 64px;
+}
+.patient-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  padding: 8px 28px;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.patient-tabs button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 550;
+  outline-offset: 0;
+}
+.patient-tabs button:hover {
+  background: var(--canvas);
+}
+.patient-tabs button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.patient-dialog [role="tabpanel"],
+#pacientes .table-scroll {
+  outline-offset: -3px;
+}
+.patient-consumption {
+  padding: 22px 28px;
+}
+.patient-consumption h3 {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.top-services,
+.patient-consumption .table-scroll {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.top-services li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 10px 16px;
+}
+.top-services li + li {
+  border-top: 1px solid var(--border);
+}
+.service-rank {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  width: 28px;
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.top-services .cell-secondary {
+  font-size: 11px;
+}
+.top-services li > div,
+.patient-consumption .patient-groups td:first-child,
+.patient-dialog .drilldown-table tbody td:nth-child(-n + 3) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.top-services .money-cell {
+  font-variant-numeric: tabular-nums;
+}
+.patient-reconciliation {
+  font-size: 12px;
+  margin-top: 12px;
+}
+.patient-reconciliation summary {
+  color: var(--accent);
+  font-weight: 500;
+  padding: 8px 0;
+}
+.patient-reconciliation dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  margin: 8px 0 0;
+}
+.patient-reconciliation dd {
+  font-size: 16px;
+}
+.patient-groups {
+  min-width: 630px;
+}
+.patient-groups td:last-child {
+  white-space: nowrap;
+}
+.patient-share {
+  display: inline-block;
+  width: 76px;
+  margin-right: 10px;
+  border-radius: 6px;
+  vertical-align: middle;
+  background: var(--border);
+}
+.patient-share span {
+  display: block;
+  height: 6px;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.patient-dialog .drilldown-table :is(td, th) {
+  padding-inline: 10px;
+}
+.patient-dialog .drilldown-table tbody td:first-child {
+  min-width: 124px;
+}
+.patient-dialog .drilldown-table tbody td:nth-child(3) {
+  min-width: 135px;
+}
+.patient-dialog .drilldown-table tfoot td {
+  min-width: 0;
+}
+.patient-dialog tfoot :is(th, td) {
+  position: sticky;
+  top: auto;
+  bottom: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--canvas);
+  box-shadow: inset 0 1px var(--border);
+}
+@media (max-width: 740px) {
+  #pacientes .episode-table :is(td, th) {
+    padding-inline: 9px;
+  }
+  #pacientes .episode-table td:first-child {
+    min-width: 175px;
+    width: 47vw;
+  }
+  .patient-tabs {
+    padding: 7px;
+    gap: 2px;
+  }
+  .patient-tabs button {
+    padding: 6px 4px;
+    font-size: 12px;
+    flex: 1;
+  }
+  .patient-dialog .drilldown-header h2 {
+    font-size: 20px;
+  }
+  .patient-dialog .drilldown-table-scroll {
+    max-height: 34dvh;
+  }
+  .patient-dialog .drilldown-metrics dd:not(.drilldown-caption) {
+    font-size: clamp(14px, 3.75vw, 17px);
+  }
+  .patient-consumption {
+    padding: 16px;
+  }
+  .top-services li {
+    gap: 8px;
+    padding: 10px;
+    font-size: 12px;
+  }
+  .service-rank {
+    width: 22px;
+    height: 22px;
+  }
+}
+@media (max-height: 520px) {
+  .patient-dialog .drilldown-shell {
+    overflow: auto;
+    display: block;
+  }
+  .patient-dialog .drilldown-body {
+    overflow: visible;
+  }
+}

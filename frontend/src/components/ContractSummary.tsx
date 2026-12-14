@@ -37,16 +37,6 @@ export default function ContractSummary({ data, basis, onBack, onNavigate }: {
       detail: "Señala valores altos frente a otros registros de la misma categoría, con al menos cuatro valores disponibles para comparar. Revisa sus servicios: un valor inusual no implica un error.",
       action: "Ver registros señalados", section: "estancia-facturacion",
     },
-    {
-      title: `Líneas de servicios con identificador repetido: ${count(audit.serviciosConIdDuplicado)}`,
-      detail: `Valor asociado: ${amount(audit.montoInfladoPorDuplicidad)}. Comprueba si las repeticiones corresponden a servicios duplicados antes de ajustar la facturación.`,
-      action: "Revisar identificadores", section: "auditoria",
-    },
-    {
-      title: `Líneas de servicios facturadas en cero: ${count(audit.serviciosFacturadosEnCero)}`,
-      detail: `Valor potencial: ${amount(audit.lucroCesantePorServiciosEnCero)}, calculado como cantidad por valor unitario. Revisa por qué se registró el total en cero; este importe no confirma un cobro pendiente.`,
-      action: "Revisar valores en cero", section: "auditoria",
-    },
   ];
 
   return (
@@ -118,7 +108,7 @@ export default function ContractSummary({ data, basis, onBack, onNavigate }: {
         <p>Se obtiene al restar al presupuesto la facturación y el acostado. Es un saldo frente al presupuesto; no indica dinero en caja ni ganancia.</p>
       </details>
       <div className="summary-detail-actions">
-        <button className="button secondary" onClick={() => onNavigate("episodios")}>Ver registros de atención<ArrowRight size={15} /></button>
+        <button className="button secondary" onClick={() => onNavigate("agrupadores")}>Ver agrupadores<ArrowRight size={15} /></button>
         <button className="button secondary" onClick={() => onNavigate("acostado")}>Ver detalle de acostado<ArrowRight size={15} /></button>
       </div>
     </section>

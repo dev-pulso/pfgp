@@ -49,6 +49,16 @@ const hasGroupReference = (group: { idAgrupador: number | null; ordinalAgrupador
 const group = z.object({
   ...groupReference,
   nombre: text,
+  peso: metric.optional(),
+  // Una propiedad omitida identifica respuestas anteriores. null conserva la ausencia de origen.
+  pesoReportado: metric.optional(),
+  limitePresupuestalReportado: metric.optional(),
+  eventosContratadosReportados: metric.optional(),
+  iteracionesReportadasOrigen: metric.optional(),
+  cmeFacturado: metric.optional(),
+  diferenciaEventos: metric.optional(),
+  totalDiferencia: metric.optional(),
+  porcentajeDiferencia: metric.optional(),
   limitePresupuestal: metric,
   totalFacturado: metric,
   porcentajeEjecutado: metric,
@@ -75,6 +85,9 @@ const episode = z.object({
   agrupador: text,
   ...groupReference,
   fechaIngreso: z.literal(""),
+  diasEstanciaReportados: metric.optional(),
+  facturadoReportado: metric.optional(),
+  consumoBrutoServicios: metric.optional(),
   diasEstancia: metric,
   totalFacturadoCabecera: metric,
   sumaServiciosDetalle: metric,
@@ -182,6 +195,25 @@ export type Episode = Dashboard["episodios"][number];
 export type Group = Dashboard["agrupadores"][number];
 export type DateRange = { inicio: string; final: string };
 
+export const groupPatientsRequestSchema = z.object({
+  inicio: date,
+  final: date,
+  centroId: z.literal(99),
+  idContrato: z.number().int().positive(),
+  corteId: z.string().regex(/^[a-f0-9]{64}$/),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  ordinalAgrupador: z.number().int().positive(),
+});
+export type GroupPatientsRequest = z.infer<typeof groupPatientsRequestSchema>;
+
+export const groupPatientsSchema = groupPatientsRequestSchema.extend({
+  pacientes: z.array(z.object({
+    consecutivoIngreso: z.number().int().positive(),
+    nombrePaciente: text.nullable(),
+  })).refine((rows) => new Set(rows.map((row) => row.consecutivoIngreso)).size === rows.length),
+});
+export type GroupPatients = z.infer<typeof groupPatientsSchema>;
+
 export const patientDrillDownSchema = z.object({
   inicio: date,
   final: date,
@@ -198,6 +230,11 @@ export const patientDrillDownSchema = z.object({
     id: text,
     codigo: text,
     nombre: text,
+    idAgrupador: z.union([number, text]).nullish(),
+    nombreAgrupador: text.nullish(),
+    cantidadReportada: metric.optional(),
+    valorProductoReportado: metric.optional(),
+    valorTotalReportado: metric.optional(),
     tipo: z.enum(["PROCEDIMIENTO/CUPS", "INSUMO/MEDICAMENTO"]),
     cantidad: number,
     valorProducto: number,
@@ -233,6 +270,9 @@ export const contractsSchema = z
         totalFacturadoContrato: metric,
         presupuestoTotalLimite: metric,
         totalRecuperado: metric,
+        cantidadIteracciones: z.number().int().nullable().optional(),
+        totalDiferencia: metric.optional(),
+        porcentajeDiferencia: metric.optional(),
         cantidadAgrupadores: z.number().int().nonnegative(),
         resumenFinanciero: financialSummary,
         exposicion: exposure,

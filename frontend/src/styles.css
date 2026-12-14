@@ -54,46 +54,13 @@
 .chart-card[id] { scroll-margin-top: 20px; }
 @media (max-width: 700px) {
   .contract-summary .summary-kpis { grid-template-columns: minmax(0, 1fr); }
+  .contract-links { gap: 0 15px; }
+  .contract-links .text-button { min-height: 40px; }
+  .contract-heading .button { padding-inline: 10px; }
+  .contract-heading .page-actions { gap: 8px; }
   .summary-finding { flex-direction: column; align-items: flex-start; gap: 12px; }
   .page-actions { justify-content: flex-start; }
   .summary-detail-actions { align-items: stretch; flex-direction: column; }
-}
-.catalog-mobile-label {
-  display: none;
-}
-.catalog-period {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 9px;
-}
-.catalog-order {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.catalog-order select {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text);
-  background: var(--surface);
-  padding: 10px;
-  font-size: 12px;
-}
-.contracts-table {
-  min-width: 850px;
-}
-.contracts-table td:first-child {
-  min-width: 240px;
-  max-width: 360px;
-}
-.contracts-table tbody tr:hover {
-  background: var(--surface-soft);
-}
-.contract-open {
-  min-height: 38px;
-  color: var(--accent);
 }
 :root[data-theme="dark"] {
   --canvas: #141416;
@@ -257,6 +224,9 @@ h3 {
 }
 .nav-item:hover {
   background: var(--surface-soft);
+}
+.nav-compact {
+  display: none;
 }
 .nav-item.active {
   background: var(--accent-soft);
@@ -524,39 +494,40 @@ input[type="date"] {
 .filter-notice {
   color: var(--warning);
 }
-.contract-strip {
+.contract-links {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 28px;
-  padding: 29px 2px 17px;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: -12px 0 10px;
 }
-.contract-identity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+.contract-links .refresh-cut {
+  margin-left: auto;
 }
-.contract-icon {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 12px;
-  color: var(--muted);
+.contract-heading {
+  margin-bottom: 18px;
+}
+.contract-heading .page-actions {
+  flex-shrink: 0;
+}
+.contract-heading h1 {
+  font-size: clamp(21px, 2.1vw, 28px);
+  letter-spacing: -0.65px;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+#contrato .filter-card {
+  padding-block: 12px;
+}
+.breadcrumb {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  overflow-wrap: anywhere;
 }
 .contract-code {
   font-size: 10px;
   letter-spacing: 0.9px;
   color: var(--muted);
-}
-.contract-identity h2 {
-  font-size: 15px;
-  letter-spacing: -0.3px;
-  margin: 4px 0;
-  overflow-wrap: anywhere;
 }
 .cut-progress {
   width: 230px;
@@ -591,11 +562,6 @@ input[type="date"] {
   background: var(--accent);
   border-radius: 99px;
   transition: width 0.2s ease;
-}
-.data-status {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0 1px 15px;
 }
 .text-button {
   display: inline-flex;
@@ -789,61 +755,6 @@ summary {
   font-size: 13px;
   color: var(--muted);
   text-align: center;
-}
-.audit-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-.audit-card {
-  padding: 18px 20px;
-}
-.audit-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 17px;
-}
-.audit-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--surface-soft);
-  color: var(--muted);
-}
-.has-findings .audit-icon {
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-.audit-card h3 {
-  font-size: 13px;
-  line-height: 1.5;
-}
-.audit-value {
-  font-size: 20px;
-  letter-spacing: -0.5px;
-  font-weight: 600;
-  display: block;
-  margin: 10px 0;
-}
-.audit-card p {
-  font-size: 11px;
-  line-height: 1.8;
-  color: var(--muted);
-  max-width: 400px;
-}
-.audit-bottom {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  padding: 9px 2px;
-  font-size: 11px;
-  color: var(--muted);
-  line-height: 1.5;
 }
 .disclosure {
   margin-top: 5px;
@@ -1280,18 +1191,6 @@ td strong {
   color: var(--muted);
   line-height: 1.6;
 }
-.drilldown-finding {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 14px 16px;
-  margin: 20px 28px 0;
-  border-radius: 11px;
-  color: var(--warning);
-  background: var(--warning-soft);
-  font-size: 12px;
-  line-height: 1.6;
-}
 .drilldown-toolbar {
   display: flex;
   align-items: center;
@@ -1335,7 +1234,7 @@ td strong {
   max-height: 44dvh;
 }
 .drilldown-table {
-  min-width: 830px;
+  min-width: 960px;
 }
 .drilldown-table th {
   position: sticky;
@@ -1345,23 +1244,8 @@ td strong {
 .drilldown-table td:nth-child(2) {
   min-width: 220px;
 }
-.drilldown-table td:nth-child(4),
-.drilldown-table td:nth-child(5),
-.drilldown-table th:nth-child(4),
-.drilldown-table th:nth-child(5) {
+.drilldown-table :is(td, th):nth-child(n + 4) {
   text-align: right;
-}
-.drilldown-table td:nth-child(3) {
-  text-align: center;
-}
-.drilldown-flagged {
-  background: var(--warning-soft);
-}
-.drilldown-badges {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
 }
 .drilldown-body .table-footer {
   padding: 16px 28px;
@@ -1404,9 +1288,6 @@ td strong {
   }
   .drilldown-metrics dd {
     font-size: 17px;
-  }
-  .drilldown-finding {
-    margin: 18px 18px 0;
   }
   .drilldown-filters,
   .drilldown-toolbar .search-field {
@@ -1502,9 +1383,6 @@ dd {
   }
   .eyebrow {
     font-size: 11px;
-  }
-  .audit-card p {
-    font-size: 12px;
   }
   h1 {
     font-size: 36px;
@@ -1649,12 +1527,6 @@ dd {
   .chart-card {
     padding: 18px 14px 0;
   }
-  .audit-card {
-    padding: 16px;
-  }
-  .audit-value {
-    font-size: 18px;
-  }
   .kpi-note {
     font-size: 10px;
   }
@@ -1698,19 +1570,22 @@ dd {
   .sidebar nav {
     flex-direction: row;
     justify-content: space-between;
-    margin: 16px -6px 0;
-    gap: 3px;
+    margin: 12px -12px 0;
+    gap: 1px;
   }
   .nav-item {
     flex: 1;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
     border-radius: 9px 9px 0 0;
-    padding: 10px 5px 12px;
+    padding: 10px 0;
     font-size: 10px;
   }
-  .nav-item span {
+  .nav-item .nav-compact {
     display: block;
+  }
+  .nav-item:focus-visible {
+    outline-offset: -3px;
   }
   .nav-item svg {
     width: 17px;
@@ -1798,19 +1673,17 @@ dd {
     min-height: 38px;
     align-self: center;
     width: 100%;
+    grid-column: 1 / -1;
   }
-  .contract-strip {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 20px;
-    padding-top: 25px;
+  #contrato .filter-card .primary:disabled {
+    display: none;
   }
-  .contract-identity h2 {
-    font-size: 15px;
+  .page-heading.contract-heading {
+    gap: 10px;
+    margin-bottom: 12px;
   }
-  .contract-icon {
-    width: 38px;
-    height: 38px;
+  #pacientes .section-heading {
+    margin-block: 18px 12px;
   }
   .cut-progress {
     width: 100%;
@@ -1818,14 +1691,6 @@ dd {
   }
   .cut-progress small {
     font-size: 10px;
-  }
-  .data-status {
-    margin-top: 2px;
-  }
-  .data-status .text-button {
-    font-size: 10px;
-    white-space: nowrap;
-    padding: 0;
   }
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1902,31 +1767,6 @@ dd {
     font-size: 12px;
     padding: 15px 0;
   }
-  .audit-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .audit-card {
-    padding: 19px;
-  }
-  .audit-top {
-    margin-bottom: 12px;
-  }
-  .audit-card h3 {
-    font-size: 13px;
-  }
-  .audit-value {
-    font-size: 23px;
-  }
-  .audit-card p {
-    font-size: 12px;
-  }
-  .audit-bottom {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    padding-top: 13px;
-  }
   .table-toolbar {
     flex-wrap: wrap;
     padding: 15px;
@@ -2002,53 +1842,6 @@ details:not([open]) > :not(summary) {
   }
 }
 
-@media (max-width: 740px) {
-  .contracts-table {
-    min-width: 0;
-    display: block;
-  }
-  .contracts-table thead {
-    display: none;
-  }
-  .contracts-table tbody {
-    display: block;
-  }
-  .contracts-table tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 14px 10px;
-    padding: 18px 16px;
-    border-bottom: 1px solid var(--border);
-  }
-  .contracts-table td {
-    display: block;
-    padding: 0;
-    border: 0;
-    font-size: 12px;
-    white-space: normal;
-  }
-  .contracts-table td:first-child {
-    grid-column: 1 / -1;
-    min-width: 0;
-    max-width: none;
-  }
-  .contracts-table td:last-child {
-    align-self: end;
-  }
-  .catalog-mobile-label {
-    display: block;
-    font-size: 10px;
-    font-weight: 400;
-    color: var(--muted);
-    line-height: 1.5;
-    margin-bottom: 5px;
-  }
-  .contract-open {
-    width: 100%;
-    min-height: 42px;
-  }
-}
-
 /* Financial bases remain visible beside every derived metric. */
 .temporal-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin: 0 0 18px; }
 .temporal-selector { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -2057,14 +1850,14 @@ details:not([open]) > :not(summary) {
 .temporal-selector label:has(input:checked) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .temporal-selector label:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
 .temporal-selector input { accent-color: var(--accent); }
-.temporal-toolbar > p, .financial-context p, .reconciliation-summary p { color: var(--muted); font-size: 11px; line-height: 1.7; }
+.temporal-toolbar > p, .financial-context p { color: var(--muted); font-size: 11px; line-height: 1.7; }
 .temporal-toolbar > p { max-width: 430px; }
 .executive-kpis .kpi-label { align-items: flex-start; }
 .executive-kpis .kpi-label svg { flex-shrink: 0; margin-top: 1px; }
 .executive-kpis .kpi .badge { white-space: normal; line-height: 1.5; }
 .financial-context { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding: 22px; margin-top: 16px; }
 .financial-context > div { min-width: 0; }
-.financial-context h3, .reconciliation-summary h3 { font-size: 13px; line-height: 1.5; margin: 0 0 12px; }
+.financial-context h3 { font-size: 13px; line-height: 1.5; margin: 0 0 12px; }
 .financial-context > div > strong { font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .financial-context p { margin-top: 12px; }
 .financial-facts { margin: 0; }
@@ -2074,12 +1867,6 @@ details:not([open]) > :not(summary) {
 .complementary-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
 .complementary-kpis .kpi { min-height: 130px; }
 .complementary-kpis strong { margin-top: 12px; font-size: 22px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.reconciliation-summary { display: grid; grid-template-columns: 1.5fr 1fr; gap: 12px 24px; margin-bottom: 16px; padding: 22px; }
-.reconciliation-summary .eyebrow { display: block; margin-bottom: 10px; }
-.reconciliation-summary strong { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.reconciliation-method { grid-column: 1 / -1; }
-.drilldown-table { min-width: 1100px; }
-.drilldown-table th:nth-child(n+4):nth-child(-n+7), .drilldown-table td:nth-child(n+4):nth-child(-n+7) { text-align: right; }
 @media (max-width: 1270px) {
   .financial-context { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .financial-context > div:first-child { grid-column: 1 / -1; }
@@ -2087,8 +1874,8 @@ details:not([open]) > :not(summary) {
   .executive-kpis .kpi-billing .kpi-note { padding-top: 10px; align-self: flex-start; }
 }
 @media (max-width: 740px) {
-  .financial-context, .complementary-kpis, .reconciliation-summary { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .financial-context, .reconciliation-summary { padding: 18px; }
+  .financial-context, .complementary-kpis { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .financial-context { padding: 18px; }
   .financial-context > div + div { border-top: 1px solid var(--border); padding-top: 18px; }
   .complementary-kpis .kpi { min-height: 120px; }
   .temporal-toolbar > p { max-width: none; }
@@ -2110,24 +1897,10 @@ details:not([open]) > :not(summary) {
 }
 .query-provenance dd, .acostado-provenance dd { font-size: 13px; line-height: 1.7; margin-top: 4px; letter-spacing: 0; }
 .query-provenance p, .acostado-provenance p { color: var(--muted); font-size: 11px; line-height: 1.7; margin: 10px 0 0; }
-.level-reconciliation { padding: 22px; margin-bottom: 16px; min-width: 0; }
-.level-reconciliation-heading { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px 24px; align-items: start; margin-bottom: 20px; }
-.level-reconciliation .eyebrow { display: block; margin-bottom: 10px; }
-.level-reconciliation h3 { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
-.level-reconciliation p, .level-reconciliation-total > span { color: var(--muted); font-size: 11px; line-height: 1.7; }
-.level-reconciliation-total > span { display: block; margin-bottom: 8px; }
-.level-reconciliation-total > strong { display: block; font-size: 25px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.level-reconciliation .table-scroll { border: 1px solid var(--border); border-radius: 9px; }
-.balance-table { min-width: 790px; }
-.balance-table tbody th { font-weight: 500; max-width: 260px; white-space: normal; }
-.level-reconciliation-counts { margin: 16px 0; }
-.level-reconciliation-method { margin-top: 12px; }
 @media (max-width: 740px) {
   .query-provenance, .acostado-provenance { padding: 15px; }
-  .query-provenance dl, .acostado-provenance dl, .level-reconciliation-heading { grid-template-columns: minmax(0, 1fr); }
+  .query-provenance dl, .acostado-provenance dl { grid-template-columns: minmax(0, 1fr); }
   .query-provenance dd, .acostado-provenance dd { font-size: 12px; }
-  .level-reconciliation { padding: 18px; }
-  .level-reconciliation-heading { gap: 16px; }
 }
 
 .contract-registration { max-width: 1180px; margin: 0 auto; }

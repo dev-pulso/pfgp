@@ -14,8 +14,7 @@ export default class ChartBoundary extends Component<
         <div className="card state-card" role="alert">
           <h2>No se pudieron dibujar los gráficos</h2>
           <p>
-            Puedes seguir revisando las tarjetas de indicadores y la tabla de
-            registros de atención.
+            Puedes seguir revisando los indicadores y los importes en la tabla.
           </p>
           <button
             className="button secondary"

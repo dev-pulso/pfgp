@@ -70,6 +70,57 @@ def test_contract_and_metrics():
     assert report.episodios[0].sumaServiciosDetalle == 200
 
 
+def test_group_report_keeps_source_precision_and_separates_reported_cme_from_average():
+    data = source()
+    group = data["facturado"][0]["agrupadores"][0]
+    group.update(
+        peso="2.456", limite="130.5432", cantidadEventosContratados="7.125",
+        CMEFacturado="48.74", diferenciaEventos="5.125",
+        totalDiferencia="69.4568", porcentajeDiferencia="53.2059",
+    )
+    report = financial_report(data)
+    row = report["agrupadores"][0]
+    assert row["pesoReportado"] == row["peso"] == 2.456
+    assert row["limitePresupuestalReportado"] == row["limitePresupuestal"] == 130.5432
+    assert row["eventosContratadosReportados"] == row["eventosContratados"] == 7.125
+    assert row["iteracionesReportadasOrigen"] == row["iteracionesReportadasAPI"] == 2
+    assert row["iteracionesRealesJSON"] == 1
+    assert row["cmeRealPromedio"] == 200
+    assert row["cmeFacturado"] == 48.74
+    assert row["cmeContratado"] == 150
+    assert row["diferenciaEventos"] == 5.125
+    assert row["totalDiferencia"] == 69.4568
+    assert row["porcentajeDiferencia"] == 53.2059
+    assert row["porcentajeEjecutado"] > 100
+    assert report["episodios"][0]["cmeContratado"] is None
+    assert report["episodios"][0]["ratioSeveridadCME"] is None
+
+
+@pytest.mark.parametrize("value", [None, 0])
+def test_original_group_and_episode_values_distinguish_missing_from_zero(value):
+    data = source()
+    group = data["facturado"][0]["agrupadores"][0]
+    group.update(
+        peso=value, limite=value, cantidadEventosContratados=value, cantidadIteracciones=value,
+        CMEFacturado=value, diferenciaEventos=value, totalDiferencia=value, porcentajeDiferencia=value,
+    )
+    episode = group["iteracciones"][0]
+    episode.update(CMEContratado=value, diasEstancia=value, totalFacturado=value)
+    episode["servicios"] = [{"id": 1, "valorTotal": value}]
+    report = financial_report(data)
+    row = report["agrupadores"][0]
+    for key in ("pesoReportado", "limitePresupuestalReportado", "eventosContratadosReportados",
+                "iteracionesReportadasOrigen", "cmeFacturado", "diferenciaEventos",
+                "totalDiferencia", "porcentajeDiferencia"):
+        assert row[key] == value
+    assert row["totalFacturado"] == report["conciliacionNiveles"]["agrupadores"][0]["cabecera"] == 200
+    assert row["limitePresupuestal"] == row["eventosContratados"] == row["iteracionesReportadasAPI"] == 0
+    actual = report["episodios"][0]
+    for key in ("diasEstanciaReportados", "facturadoReportado", "consumoBrutoServicios", "cmeContratado"):
+        assert actual[key] == value
+    assert actual["diasEstancia"] == actual["totalFacturadoCabecera"] == actual["sumaServiciosDetalle"] == 0
+
+
 def test_identity_removed_before_browser_and_no_store():
     response = TestClient(app).get(URL)
     assert response.status_code == 200
@@ -226,6 +277,22 @@ def test_catalog_preserves_unknown_amounts_and_zero():
     assert result[1]["totalFacturadoContrato"] == 0
 
 
+@pytest.mark.parametrize("endpoint", ["contratos", "dashboard"])
+def test_catalog_keeps_contract_reported_counts_and_differences(endpoint):
+    data = multiple_source(4)
+    contracts = data["facturado"]
+    contracts[0].update(cantidadIteracciones=17, totalDiferencia="123.4567", porcentajeDiferencia="112.875")
+    contracts[1].update(cantidadIteracciones=0, totalDiferencia=0, porcentajeDiferencia=0)
+    contracts[2].update(cantidadIteracciones=None, totalDiferencia=None, porcentajeDiferencia=None)
+    install_source(data)
+    response = TestClient(app).get(URL.replace("dashboard", endpoint))
+    assert response.status_code == 200
+    rows = response.json()["contratos"]
+    assert [r["cantidadIteracciones"] for r in rows] == [17, 0, None, None]
+    assert [r["totalDiferencia"] for r in rows] == [123.4567, 0, None, None]
+    assert [r["porcentajeDiferencia"] for r in rows] == [112.875, 0, None, None]
+
+
 def test_duplicate_catalog_ids_rejected():
     data = source()
     data["facturado"] *= 2
@@ -258,6 +325,39 @@ def test_drilldown_services_audit_and_private_alias():
     assert response.headers["cache-control"] == "no-store"
     for value in ("NOMBRE_SINTETICO_PRIVADO", "87654321", "2026-10-07"):
         assert value not in response.text
+
+
+def test_drilldown_keeps_service_groups_independent_of_episode_and_preserves_repeated_lines():
+    data = source()
+    episode = data["facturado"][0]["agrupadores"][0]["iteracciones"][0]
+    episode["CMEContratado"] = 100
+    services = episode["servicios"]
+    services[0].update(idAgrupador=" LAB-1 ", nombreAgrupador=" Laboratorio\n")
+    services[1].update(idAgrupador=0, nombreAgrupador="Laboratorio")
+    services[2].update(nombreAgrupador="Otro")
+    services.append(dict(id=33, nombreAgrupador="  ", valorTotal=None, cantidad=0))
+    install_source(data)
+    client = TestClient(app)
+    report = client.get(URL).json()
+    assert "servicios" not in report["episodios"][0]
+    detail = client.get("/api/v1/pfgp-analytics/episodio/1", params={
+        "inicio": "2026-10-01", "final": "2026-10-20", "centroId": 99, "idContrato": 10,
+        "corteId": report["metadata"]["corteId"], "revision": report["metadata"]["revision"],
+    }).json()
+    assert detail["episodio"] == report["episodios"][0]
+    assert detail["episodio"]["idAgrupador"] == 2
+    assert detail["episodio"]["cmeContratado"] == 100
+    assert detail["episodio"]["ratioSeveridadCME"] == 2
+    assert detail["episodio"]["consumoBrutoServicios"] is None
+    assert detail["episodio"]["sumaServiciosDetalle"] == 200
+    lines = detail["servicios"]
+    assert [(s["idAgrupador"], s["nombreAgrupador"]) for s in lines] == [
+        ("LAB-1", "Laboratorio"), (0, "Laboratorio"), (None, "Otro"), (None, None),
+    ]
+    assert [s["valorTotalReportado"] for s in lines] == [100, 100, 0, None]
+    assert [s["valorProductoReportado"] for s in lines] == [100, 100, 50, None]
+    assert [s["cantidadReportada"] for s in lines] == [1, 1, 2, 0]
+    assert detail["auditoriaEpisodio"]["serviciosDuplicados"] == 1
 
 
 def test_drilldown_matches_sorted_alias_and_keeps_repeated_admissions_separate():
@@ -297,6 +397,7 @@ def test_drilldown_empty_services_and_missing_episode():
     detail = client.get("/api/v1/pfgp-analytics/episodio/1", params=params)
     assert detail.status_code == 200
     assert detail.json()["servicios"] == []
+    assert detail.json()["episodio"]["consumoBrutoServicios"] == 0
     assert detail.json()["auditoriaEpisodio"]["serviciosDuplicados"] == 0
     assert client.get("/api/v1/pfgp-analytics/episodio/2", params=params).status_code == 404
 
@@ -736,6 +837,7 @@ def test_omitted_and_null_lists_do_not_become_evaluable_empty_lists(level, missi
         assert levels["contratoEpisodios"]["estado"] == "conciliado"
         assert report["conciliacion"]["episodiosNoEvaluables"] == 1
         assert report["episodios"][0]["discrepanciaResidual"] is None
+        assert report["episodios"][0]["consumoBrutoServicios"] is None
     # The catalog must remain readable even with incomplete legacy detail.
     assert TestClient(app).get(URL.replace("dashboard", "contratos")).status_code == 200
 

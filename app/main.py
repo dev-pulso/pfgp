@@ -5,7 +5,7 @@ from app.config import settings
 from app.schemas.pfgp_schemas import PfgpQuerySchema, AnalyticsReportResponse, ContractsResponse
 from app.adapters.eklipse_client import EklipseClient, EklipseAuthError
 from app.services.pfgp_analytics_service import PfgpAnalyticsService, NoDataError, MultipleContractsError, StaleReportError
-from app.schemas.pfgp_schemas import PatientDrillDownResponse
+from app.schemas.pfgp_schemas import GroupPatientsResponse, PatientDrillDownResponse
 from app.routers.contract_registration import router as contract_registration_router
 from app.schemas.acostado import AcostadoResponse
 from app.services.acostado_service import AcostadoError, build_acostado_report
@@ -119,6 +119,30 @@ async def get_dashboard_data(
         return validated
     except Exception as error:
         raise source_error(error) from None
+
+@app.get(f"{settings.API_V1_STR}/pfgp-analytics/agrupadores/{{ordinal_agrupador}}/pacientes", response_model=GroupPatientsResponse)
+def get_group_patients(
+    response: Response,
+    inicio: date,
+    final: date,
+    ordinal_agrupador: int = Path(ge=1),
+    centroId: int = Query(ge=99, le=99),
+    idContrato: int = Query(ge=1),
+    corteId: str = Query(pattern=r"^[a-f0-9]{64}$"),
+    revision: str = Query(pattern=r"^[a-f0-9]{64}$"),
+    service: PfgpAnalyticsService = Depends(get_analytics_service),
+):
+    query = get_query(inicio, final, centroId)
+    try:
+        result = service.get_group_patients(
+            query.inicio, query.final, query.centroId, ordinal_agrupador, idContrato, revision, corteId,
+        )
+        validated = GroupPatientsResponse.model_validate(result)
+        response.headers["X-PFGP-Privacy"] = "pacientes-v1"
+        return validated
+    except Exception as error:
+        raise source_error(error) from None
+
 
 @app.get(f"{settings.API_V1_STR}/pfgp-analytics/episodio/{{consecutivo_ingreso}}", response_model=PatientDrillDownResponse)
 async def get_patient_drilldown(

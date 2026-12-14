@@ -45,8 +45,7 @@ export default function AcostadoPanel({ range, idContrato, corteId }: {
         <article className="card"><h3>Insumos y medicamentos</h3><strong>{residualAmount(data.valorInsumosMedicamentos)}</strong></article>
         <article className="card"><h3>Otros servicios</h3><strong>{residualAmount(data.valorServicios)}</strong></article>
       </div>
-      <p className="acostado-note">Suma del detalle: {residualAmount(data.sumaServicios)} · Detalle − cabecera del contrato: {residualAmount(data.diferenciaCabecera)}. Los totales incluyen los servicios repetidos.</p>
-      <p className="acostado-note">{count(data.cargosEnCero)} servicios en cero · {count(data.cargosNegativos)} negativos · {count(data.cargosSinImporte)} sin importe · {count(data.registrosSinDetalle)} ingresos sin detalle.</p>
+      <p className="acostado-note">Suma del detalle {residualAmount(data.sumaServicios)} · Diferencia con la cabecera del contrato {residualAmount(data.diferenciaCabecera)}</p>
       {data.ingresos.length === 0 ? <div className="card state-card" role="status"><BedDouble size={28} /><h3>Sin ingresos en acostado</h3></div>
         : <div className="card acostado-detail">
           <h3>Ingresos en acostado</h3>

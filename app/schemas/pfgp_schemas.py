@@ -51,6 +51,15 @@ class ReferenciaAgrupador(FiniteModel):
 class AgrupadorKpiResponse(ReferenciaAgrupador):
     nombre: str
     peso: float
+    # Las bases originales distinguen ausencias de ceros en los campos heredados.
+    pesoReportado: float | None = None
+    limitePresupuestalReportado: float | None = None
+    eventosContratadosReportados: float | None = None
+    iteracionesReportadasOrigen: float | None = None
+    cmeFacturado: float | None = None
+    diferenciaEventos: float | None = None
+    totalDiferencia: float | None = None
+    porcentajeDiferencia: float | None = None
     limitePresupuestal: float
     totalFacturado: float
     totalRecuperado: float
@@ -79,6 +88,9 @@ class EpisodioKpiResponse(ReferenciaAgrupador):
     agrupador: str
     fechaIngreso: str = Field(pattern=r"^$", description="Suprimida por privacidad en el dashboard ejecutivo")
     diasEstancia: int
+    diasEstanciaReportados: float | None = None
+    facturadoReportado: float | None = None
+    consumoBrutoServicios: float | None = None
     totalFacturadoCabecera: float
     sumaServiciosDetalle: float
     discrepanciaIntegridad: float
@@ -98,6 +110,11 @@ class ServicioAuditadoResponse(FiniteModel):
     id: str
     codigo: str
     nombre: str
+    idAgrupador: int | str | None = None
+    nombreAgrupador: str | None = None
+    cantidadReportada: float | None = None
+    valorProductoReportado: float | None = None
+    valorTotalReportado: float | None = None
     tipo: Literal["PROCEDIMIENTO/CUPS", "INSUMO/MEDICAMENTO"]
     cantidad: float
     valorProducto: float
@@ -112,6 +129,19 @@ class AuditoriaEpisodioResponse(FiniteModel):
     serviciosDuplicados: int
     montoDuplicado: float
     serviciosEnCero: int
+
+
+class GroupPatientResponse(FiniteModel):
+    consecutivoIngreso: int = Field(ge=1, description="Ordinal temporal del episodio en el informe")
+    nombrePaciente: str | None = Field(max_length=1000)
+
+
+class GroupPatientsResponse(PfgpQuerySchema):
+    idContrato: int = Field(ge=1)
+    corteId: str = Field(pattern=r"^[a-f0-9]{64}$")
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    ordinalAgrupador: int = Field(ge=1)
+    pacientes: list[GroupPatientResponse]
 
 
 class PatientDrillDownResponse(FiniteModel):
@@ -234,6 +264,9 @@ class ContractSummaryResponse(FiniteModel):
     totalFacturadoContrato: Optional[float]
     presupuestoTotalLimite: Optional[float]
     totalRecuperado: Optional[float]
+    cantidadIteracciones: int | None = None
+    totalDiferencia: float | None = None
+    porcentajeDiferencia: float | None = None
     cantidadAgrupadores: int
     resumenFinanciero: ResumenFinancieroResponse
     exposicion: ExposicionResponse

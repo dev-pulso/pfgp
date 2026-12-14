@@ -59,7 +59,7 @@ function ChartCard({
   height?: number;
 }) {
   return (
-    <article id={id} className="card chart-card">
+    <article id={id} className="card chart-card" tabIndex={onClick ? -1 : undefined}>
       <div className="chart-head">
         <span className="eyebrow">{label}</span>
         <h3>{title}</h3>
@@ -543,7 +543,10 @@ export default function Charts({
             const e = data.episodios.find(
               (e) => e.consecutivoIngreso === p.data.episodeId,
             );
-            if (e) onSelect(e);
+            if (e) {
+              document.getElementById("estancia-facturacion")?.focus({ preventScroll: true });
+              onSelect(e);
+            }
           }}
         >
           <table>

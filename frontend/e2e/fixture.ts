@@ -12,7 +12,7 @@ export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato 
   values[23] += billed - values.reduce((a, b) => a + b, 0);
   const episodes = values.map((value, i) => ({
     consecutivoIngreso: i + 1, paciente: `Episodio ${String(i + 1).padStart(4, "0")}`,
-    idAgrupador: groupId(i % 6), agrupador: names[i % 6], fechaIngreso: "" as const,
+    idAgrupador: groupId(i % 6), ordinalAgrupador: i % 6 + 1, agrupador: names[i % 6], fechaIngreso: "" as const,
     diasEstancia: ((i * 3) % 22) + 1, totalFacturadoCabecera: value,
     totalRecuperado: i === 0 ? 250000 : 0,
     sumaServiciosDetalle: value + (i === 0 ? 250000 : i === 1 ? 50000 : 0),
@@ -32,7 +32,11 @@ export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato 
     const total = cohort.reduce((sum, episode) => sum + episode.totalFacturadoCabecera, 0);
     const limit = i === 5 ? 0 : 30000000;
     return {
-      idAgrupador: groupId(i), nombre, limitePresupuestal: limit, totalFacturado: total,
+      idAgrupador: groupId(i), ordinalAgrupador: i + 1, nombre, limitePresupuestal: limit, totalFacturado: total,
+      peso: i === 5 ? 0 : 20, cmeFacturado: total / (i === 2 ? 6 : 4),
+      diferenciaEventos: i === 5 ? 4 : i === 2 ? 0 : 2,
+      totalDiferencia: Math.abs(limit - total),
+      porcentajeDiferencia: limit ? Math.abs(limit - total) / limit * 100 : null,
       porcentajeEjecutado: limit ? total / limit * 100 : 0,
       burnRateRatio: limit ? total / limit / (days / 30) : null,
       proyeccionCierre30Dias: total / days * 30, eventosContratados: i === 5 ? 0 : 6,
@@ -85,7 +89,8 @@ export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato 
       contratoAgrupadores: { cabecera: billed, sumaComponentes: billed, diferencia: 0, estado: "conciliado" },
       contratoEpisodios: { cabecera: billed, sumaComponentes: billed, diferencia: 0, estado: "conciliado" },
       agrupadores: groups.map((group) => ({
-        idAgrupador: group.idAgrupador, nombre: group.nombre, cantidadEpisodios: group.iteracionesRealesJSON,
+        idAgrupador: group.idAgrupador, ordinalAgrupador: group.ordinalAgrupador,
+        nombre: group.nombre, cantidadEpisodios: group.iteracionesRealesJSON,
         cabecera: group.totalFacturado, sumaComponentes: group.totalFacturado, diferencia: 0, estado: "conciliado" as const,
       })),
       agrupadoresConciliados: groups.length, agrupadoresConDiferencia: 0, agrupadoresNoEvaluables: 0,
@@ -114,6 +119,22 @@ export function fixture(inicio = "2026-10-01", final = "2026-10-20", idContrato 
   };
 }
 
+export function groupPatientsFixture(
+  report: Dashboard,
+  ordinalAgrupador: number,
+  names: Record<number, string> = {},
+) {
+  const { fechaInicio: inicio, fechaFinal: final, centroId, idContrato, corteId, revision } = report.metadata;
+  return {
+    inicio, final, centroId, idContrato, corteId, revision, ordinalAgrupador,
+    // El orden de la respuesta no determina a qué registro pertenece cada nombre.
+    pacientes: report.episodios
+      .filter(episode => episode.ordinalAgrupador === ordinalAgrupador)
+      .map(({ consecutivoIngreso }) => ({ consecutivoIngreso, nombrePaciente: names[consecutivoIngreso] ?? null }))
+      .reverse(),
+  };
+}
+
 export function emptyAcostadoFixture(inicio: string, final: string, idContrato: number) {
   return { inicio, final, centroId: 99, idContrato, fuente: "acostado", fechaCargosValidada: false,
     consultaRecibidaEn: "2026-11-17T17:00:00Z", totalCargos: 0, registrosIngreso: 0, registrosSinDetalle: 0,
@@ -131,6 +152,7 @@ export function catalogFixture(inicio = "2026-10-01", final = "2026-10-20", size
       return {
         idContrato: report.metadata.idContrato, codigoContrato: report.metadata.codigoContrato,
         nombreContrato: report.metadata.nombreContrato, totalFacturadoContrato: report.kpisGlobales.totalFacturadoContrato,
+        cantidadIteracciones: report.kpisGlobales.totalEpisodiosAtendidos,
         presupuestoTotalLimite: report.kpisGlobales.presupuestoTotalLimite, totalRecuperado: report.kpisGlobales.totalRecuperadoCopagos,
         cantidadAgrupadores: report.agrupadores.length, resumenFinanciero: report.resumenFinanciero, exposicion: report.exposicion,
       };
@@ -147,6 +169,8 @@ export function drillDownFixture(inicio = "2026-10-01", final = "2026-10-20", id
     servicios: Array.from({ length: 26 }, (_, index) => ({
       id: String(index === 2 ? 1 : index), codigo: index % 2 === 0 ? "MEDICAMENTOS" : `CUPS-${100 + index}`,
       nombre: `Servicio sintético ${index + 1}`, tipo: index % 2 === 0 ? "INSUMO/MEDICAMENTO" : "PROCEDIMIENTO/CUPS",
+      idAgrupador: index % 2 === 0 ? 8 : null,
+      nombreAgrupador: index % 2 === 0 ? "Farmacia" : index === 25 ? null : "Laboratorio",
       cantidad: 1, valorProducto: index === 0 ? 26600000 : 100000,
       valorTotal: index === 0 ? 26600000 : index === 25 ? 0 : 100000,
       importeEntidad: index === 0 ? 26350000 : index === 25 ? 0 : 100000,

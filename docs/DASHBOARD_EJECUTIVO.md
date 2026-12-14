@@ -44,9 +44,9 @@ importe entidad del servicio = cantidad × valorEntidad
 importe paciente del servicio = cantidad × valorPaciente
 ```
 
-Los campos `valorEntidad` y `valorPaciente` son unitarios en la muestra analizada. La diferencia bruta se conserva para compatibilidad y explicación; las alertas financieras y filtros emplean el residual. Se cuentan episodios evaluables, conciliados, con diferencia y no evaluables. El porcentaje conciliado usa como denominador los episodios evaluables. El monto sin explicar suma los valores absolutos de los residuales, evitando que diferencias positivas y negativas se cancelen.
+Los campos `valorEntidad` y `valorPaciente` son unitarios en la muestra analizada. La conciliación utiliza el residual y conserva la diferencia bruta para explicar la distribución de los cargos. Se cuentan episodios evaluables, conciliados, con diferencia y no evaluables. El porcentaje conciliado usa como denominador los episodios evaluables. El monto sin explicar suma los valores absolutos de los residuales, evitando que diferencias positivas y negativas se cancelen.
 
-Un campo ausente no acredita un importe cero. La denominación recuperación no prueba recaudo en caja ni clasificación contractual como copago. No se eliminan importes por ID repetido automáticamente.
+Un campo ausente no acredita un importe cero. La denominación recuperación no prueba recaudo en caja ni clasificación contractual como copago. Cada línea de servicio aporta su importe al total de los resultados filtrados.
 
 ### Conciliación entre contrato, agrupadores y episodios
 
@@ -109,7 +109,7 @@ Concentración y Pareto omiten porcentajes cuando existen importes negativos o e
 
 El catálogo conserva búsqueda, orden y paginación. El detalle incluye resumen ejecutivo, referencias temporales, seis gráficos con tablas alternativas, acostado, auditoría y episodios. El diálogo de servicios conserva filtros, búsqueda, paginación, Escape y retorno del foco.
 
-Los episodios mantienen alias temporales, ordinales locales y fechas individuales suprimidas. La revisión cubre el contrato elegido, `acostado` y el rango; el selector temporal no la altera. La lista y el detalle reutilizan la respuesta del corte conservado.
+El informe y el detalle de servicios mantienen alias temporales, ordinales locales y fechas individuales suprimidas. Al abrir un agrupador, la vista solicita al backend local los nombres de ese grupo mediante `agrupadores/{ordinal_agrupador}/pacientes`. El nombre se asocia por ordinal de la atención y se muestra en la tabla y en el detalle abierto desde ella. Si falta, se conserva el alias. Las gráficas y el CSV omiten los nombres. La revisión cubre el contrato elegido, `acostado` y el rango. La lista y el detalle reutilizan el corte sin nuevas extracciones de Eklipse.
 
 El CSV contiene métricas agregadas, presupuesto reportado, referencia temporal, centro, recepción UTC y revisión del informe. Incluye conteos de episodios y servicios, balances entre niveles y estados, sin identidades ni fechas individuales. Si no hay agrupadores, conserva una fila de contexto contractual con los campos de agrupador vacíos. El rango se identifica como solicitado y conserva el aviso de que las fechas efectivas del origen no están confirmadas. Los valores ausentes se distinguen de cero. El tema es la única preferencia persistida localmente.
 
